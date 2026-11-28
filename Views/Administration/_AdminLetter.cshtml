@@ -1,8 +1,8 @@
 @using BBU_SYSTEM.DTOs
 @model BBU_SYSTEM.ViewModel.LetterViewModel
 @{
-    var student = new StudentDto();
-    var letterCertification = new LetterCertificationDto();
+var student = new StudentDto();
+var letterCertification = new LetterCertificationDto();
 }
 <style>
     .letter-empty-state {
@@ -25,12 +25,47 @@
         font-size: 30px;
         color: #007bff;
     }
+
+    #modalAdminLetter .letter-history-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: .5rem 1.25rem;
+        border: 0;
+        background-color: transparent;
+        text-align: left;
+    }
+
+    #modalAdminLetter .letter-history-toggle:hover {
+        background-color: #f8f9fa;
+    }
+
+    #modalAdminLetter .letter-history-toggle:focus-visible {
+        outline: 2px solid #007bff;
+        outline-offset: -2px;
+    }
+
+    #modalAdminLetter .letter-history-chevron {
+        flex-shrink: 0;
+        width: .55rem;
+        height: .55rem;
+        margin-left: .75rem;
+        color: #6c757d;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: translateY(-2px) rotate(45deg);
+    }
+
+    #modalAdminLetter .letter-history-toggle[aria-expanded="true"] .letter-history-chevron {
+        transform: translateY(2px) rotate(225deg);
+    }
 </style>
 <div class="modal fade" id="modalAdminLetter" tabindex="-1" role="dialog" aria-labelledby="modalAdminLetterTitle"
      aria-hidden="true" data-backdrop="static" data-keyboard="false">
     <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
         <div class="modal-content border-0 shadow-lg">
-            
+
             <!-- Modal Header -->
             <div class="modal-header bg-primary text-white py-2">
                 <div class="d-flex align-items-center justify-content-between w-100 mr-2">
@@ -47,7 +82,7 @@
             <!-- Modal Body -->
             <div class="modal-body bg-light p-3">
                 <div class="row">
-                    
+
                     <!-- Left Column: Background Information -->
                     <div class="col-lg-6 mb-3">
                         <div class="card h-100 shadow-sm border-0">
@@ -62,7 +97,7 @@
                                         <label class="form-label text-muted small font-weight-bold mb-1">Student ID</label>
                                         <input type="text" class="form-control form-control-sm bg-light" asp-for="@student.StudentId" readonly />
                                     </div>
-                                    <div class="col-md-8 form-group mb-2"> 
+                                    <div class="col-md-8 form-group mb-2">
                                         <label class="form-label text-muted small font-weight-bold mb-1">Name</label>
                                         <input type="text" class="form-control form-control-sm bg-light" asp-for="@student.StudentName" readonly />
                                     </div>
@@ -156,7 +191,7 @@
                             <input type="hidden"  asp-for="@letterCertification.School" />
                             <input type="hidden"  asp-for="@letterCertification.Field" />
                             <input type="hidden"  asp-for="@letterCertification.Promotion" />
-                            
+
                             <div class="card h-100 shadow-sm border-0">
                                 <div class="card-header bg-white py-2">
                                     <h6 class="card-title font-weight-bold text-dark m-0">
@@ -208,34 +243,42 @@
                             </div>
                         </form>
                     </div>
-                    
+
                     <!-- Bottom Section: Collapsible Letter History Accordion -->
                     <div class="col-12" id="accordion">
                         <div class="card shadow-sm border-0 mb-0">
-                            <a class="d-block w-100 text-decoration-none" data-toggle="collapse" href="#collapseHistory" aria-expanded="false" aria-controls="collapseHistory">
-                                <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
-                                    <h6 class="card-title font-weight-bold text-dark m-0">
-                                        <i class="fas fa-history text-warning mr-1"></i> Issued Letter History
-                                    </h6>
-                                    <i class="fas fa-chevron-down text-muted small"></i>
-                                </div>
-                            </a>
+                            <div class="card-header bg-white p-0">
+                                <h6 class="mb-0">
+                                    <button type="button"
+                                            class="letter-history-toggle text-dark font-weight-bold collapsed"
+                                            data-toggle="collapse"
+                                            data-target="#collapseHistory"
+                                            aria-expanded="false"
+                                            aria-controls="collapseHistory">
+                                        <span>
+                                            <i class="fas fa-history text-warning mr-1" aria-hidden="true"></i>
+                                            Issued Letter History
+                                        </span>
+                                        <span class="letter-history-chevron" aria-hidden="true"></span>
+                                    </button>
+                                </h6>
+                            </div>
                             <div id="collapseHistory" class="collapse" data-parent="#accordion">
-                                <div class="card-body p-0">
+                                <div class="card-body px-3 py-2">
                                     <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
                                         <table id="tblLetterCertificate" class="table table-sm table-head-fixed text-nowrap table-hover border-bottom mb-0" style="width: 100%;">
                                             <thead class="thead-light">
-                                                <tr>
-                                                    <th class="border-top-0">ID</th>
-                                                    <th class="border-top-0">Admin No</th>
-                                                    <th class="border-top-0">Issued Date</th>
-                                                    <th class="border-top-0">Issued No</th>
-                                                    <th class="border-top-0">Received Date</th>
-                                                    <th class="border-top-0">Amount</th>
-                                                    <th class="border-top-0">Found No</th>
-                                                    <th class="border-top-0">Short Course No</th>
-                                                    <th class="border-top-0 text-center">Action</th>
-                                                </tr>
+                                            <tr>
+                                                <th class="border-top-0">ID</th>
+                                                <th class="border-top-0">Admin No</th>
+                                                <th class="border-top-0">Issued Date</th>
+                                                <th class="border-top-0">Issued No</th>
+                                                <th class="border-top-0">Received Date</th>
+                                                <th class="border-top-0">Amount</th>
+                                                <th class="border-top-0">Found No</th>
+                                                <th class="border-top-0">Short Course No</th>
+                                                <th scope="col" class="border-top-0 text-center">Action</th>
+                                            </tr>
                                             </thead>
                                             <tbody>
                                             </tbody>

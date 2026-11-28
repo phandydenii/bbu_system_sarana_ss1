@@ -30,7 +30,10 @@ ViewData["HideHeader"] = true;
     }
 </style>
 
-<div id="adminLetterPage" class="container-fluid px-0 pt-3">
+<div id="adminLetterPage"
+     class="container-fluid px-0 pt-3"
+     data-letter-category-url="@Url.Action("Gets", "LetterCategory", new { area = "" })">
+    @Html.AntiForgeryToken()
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h3 class="m-0 font-weight-bold text-dark">Administration Letters</h3>
@@ -73,6 +76,8 @@ ViewData["HideHeader"] = true;
     const tblLetterCertificate = $("#tblLetterCertificate");
     const cardLetterCertification = $("#cardLetterCertification");
     const formLetterCertification = $("#formLetterCertification");
+    const adminLetterPage = $("#adminLetterPage");
+    const letterCategorySelect = $("#letterCertification_CategoryId");
     const btnEmptyStateNew = $("#btnEmptyStateNew");
     const letterFormEmptyState = $("#letterFormEmptyState");
     const btnNew = $("#btnNew");
@@ -82,6 +87,7 @@ ViewData["HideHeader"] = true;
     const adminLetterLoadError = "Unable to load students. Try searching again.";
     let adminLetterEmptyMessage = adminLetterSearchPrompt;
     let adminLetterStudentRequest = null;
+    let adminLetterCategoryRequest = null;
 
     $(document).ready(function () {
         fetchStudent();
@@ -103,6 +109,20 @@ ViewData["HideHeader"] = true;
             typeof MyApp.utils?.dataTableDebounceSearch === "function") {
             MyApp.utils.dataTableDebounceSearch(selector, 500);
         }
+    }
+
+    modalAdminLetter.on("shown.bs.modal", adjustLetterHistoryColumns);
+    modalAdminLetter.find("#collapseHistory").on("shown.bs.collapse", adjustLetterHistoryColumns);
+
+    function adjustLetterHistoryColumns() {
+        if (!tblLetterCertificate.is(":visible") ||
+            !$.fn.DataTable.isDataTable(tblLetterCertificate[0])) {
+            return;
+        }
+
+        const historyTable = tblLetterCertificate.DataTable();
+        historyTable.columns.adjust();
+        historyTable.responsive?.recalc?.();
     }
 
     function fetchStudent() {
@@ -246,11 +266,66 @@ ViewData["HideHeader"] = true;
         showLoading();
         getStudent(data.studentId);
         GetLetterCertificate(data.studentId);
-        BindSelectOptions("/letter-category/get-letter-category", "letterCertification_CategoryId", "categoryId", "categoryName");
         showLetterEmptyState();
+        loadAdminLetterCategories();
         modalAdminLetter.modal('show');
         hideLoading(1);
     });
+
+    function loadAdminLetterCategories() {
+        if (adminLetterCategoryRequest) return;
+
+        const url = adminLetterPage.attr("data-letter-category-url");
+        if (!url) {
+            showLetterCategoryOptions([], "Letter types unavailable");
+            ShowToastError("Letter Type lookup route is unavailable.");
+            return;
+        }
+
+        showLetterCategoryOptions([], "Loading letter types...");
+        adminLetterCategoryRequest = $.ajax({
+            url,
+            method: "POST",
+            dataType: "json",
+            data: {
+                isAll: true,
+                __RequestVerificationToken: adminLetterPage.find("input[name='__RequestVerificationToken']").val()
+            }
+        });
+
+        adminLetterCategoryRequest.done(function (response) {
+            if (String(response?.status?.code) !== "200" || !Array.isArray(response.data)) {
+                showLetterCategoryOptions([], "Letter types unavailable");
+                ShowToastError("Unable to load letter types.");
+                return;
+            }
+
+            const options = response.data
+                .filter(category => category?.categoryId != null)
+                .map(category => new Option(category.categoryName ?? "", category.categoryId));
+            showLetterCategoryOptions(options, "No letter types available");
+        }).fail(function (xhr) {
+            showLetterCategoryOptions([], "Letter types unavailable");
+            ShowToastError(xhr.status === 404
+                ? "Letter Type lookup route is unavailable (HTTP 404)."
+                : "Unable to load letter types.");
+        }).always(function () {
+            adminLetterCategoryRequest = null;
+        });
+    }
+
+    function showLetterCategoryOptions(options, emptyMessage) {
+        const hasOptions = options.length > 0;
+        letterCategorySelect.empty()
+            .append(hasOptions ? options : [new Option(emptyMessage, "")])
+            .prop("disabled", !hasOptions)
+            .trigger("change.select2");
+        updateLetterSaveButton();
+    }
+
+    function updateLetterSaveButton() {
+        btnSave.prop("disabled", formLetterCertification.prop("hidden") || letterCategorySelect.prop("disabled"));
+    }
 
     function getStudent(studentId) {
         $.ajax({
@@ -348,10 +423,17 @@ ViewData["HideHeader"] = true;
                 },
                 {
                     data: null,
+                    orderable: false,
+                    searchable: false,
+                    className: "text-center text-nowrap",
+                    responsivePriority: 1,
                     render: function (data, type, row) {
-                        return row.issuedStatus ? `<badge class="badge badge-info">Done</badge>` :
+                        return row.issuedStatus ? `<span class="badge badge-info">Done</span>` :
                             `<a class="btn btn-warning btn-xs" id="btnEdit"><i class="fas fa-edit"></i></a>
-                                    <a class="btn btn-danger btn-xs" id="btnDelete"><i class="fas fa-trash"></i></a>`;
+                                    <button type="button" class="btn btn-danger btn-xs btnDeleteLetterCertificate"
+                                            title="Delete letter" aria-label="Delete letter">
+                                        <i class="fas fa-trash" aria-hidden="true"></i>
+                                    </button>`;
                     }
                 }
             ],
@@ -363,8 +445,78 @@ ViewData["HideHeader"] = true;
 
     tblLetterCertificate.on("click","#btnEdit", function (event) {
         event.preventDefault();
-        btnSave.prop("disabled", false);
         formLetterCertification.removeAttr("hidden");
+        updateLetterSaveButton();
+    });
+
+    tblLetterCertificate.on("click", ".btnDeleteLetterCertificate", async function () {
+        const button = $(this);
+        if (button.prop("disabled")) return;
+
+        const table = tblLetterCertificate.DataTable();
+        const clickedRow = button.closest("tr");
+        const dataRow = clickedRow.hasClass("child") ? clickedRow.prev() : clickedRow;
+        const letter = table.row(dataRow).data();
+        const id = Number(letter?.id);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+            ShowToastError("Unable to identify the selected letter.");
+            return;
+        }
+        if (letter.issuedStatus) {
+            ShowToastError("This letter has already been issued.");
+            return;
+        }
+
+        const token = $("#adminLetterPage input[name='__RequestVerificationToken']").val();
+        if (!token) {
+            ShowToastError("Refresh the page before deleting a letter.");
+            return;
+        }
+        const historySettings = table.settings()[0];
+        button.prop("disabled", true);
+        try {
+            const confirmation = typeof Swal !== "undefined" && typeof Swal?.fire === "function"
+                ? await Swal.fire({
+                    target: modalAdminLetter[0],
+                    title: "Delete letter?",
+                    text: "This pending letter will be deleted.",
+                    icon: "warning",
+                    showCancelButton: true,
+                    confirmButtonText: "Delete",
+                    cancelButtonText: "Cancel",
+                    confirmButtonColor: "#007bff",
+                    cancelButtonColor: "#6c757d",
+                    focusCancel: true
+                })
+                : { isConfirmed: window.confirm("Delete this pending letter?") };
+            if (!confirmation.isConfirmed) return;
+
+            const response = await $.ajax({
+                url: `/letter-certificates/delete-pending/${id}`,
+                method: "POST",
+                data: { __RequestVerificationToken: token }
+            });
+
+            const status = response?.status;
+            if (String(status?.code) !== "200") {
+                ShowToastError(status?.message || "Unable to delete the letter.");
+                return;
+            }
+
+            if ($.fn.DataTable.isDataTable(tblLetterCertificate[0]) &&
+                tblLetterCertificate.DataTable().settings()[0] === historySettings) {
+                table.ajax.reload();
+            }
+            ShowToastSuccess(status.message || "Letter deleted successfully.");
+        } catch (xhr) {
+            const fallback = xhr?.status
+                ? `Unable to delete the letter (HTTP ${xhr.status}).`
+                : "Unable to delete the letter.";
+            ShowToastError(xhr?.responseJSON?.status?.message || fallback);
+        } finally {
+            button.prop("disabled", false);
+        }
     });
 
     btnNew.on("click", function (event) {
@@ -380,6 +532,11 @@ ViewData["HideHeader"] = true;
 
     formLetterCertification.on("submit", function (event) {
         event.preventDefault();
+        if (letterCategorySelect.prop("disabled")) {
+            ShowToastError("Load the letter types before saving.");
+            return;
+        }
+
         showLoading();
         const form = $(this);
         const formData = form.serialize();
@@ -416,7 +573,8 @@ ViewData["HideHeader"] = true;
     function showLetterForm() {
         letterFormEmptyState.prop("hidden", true).removeClass("d-flex");
         formLetterCertification.removeAttr("hidden");
-        btnSave.prop("disabled", false);
+        updateLetterSaveButton();
     }
 </script>
 }
+

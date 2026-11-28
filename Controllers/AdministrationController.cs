@@ -63,17 +63,7 @@ public class AdministrationController(
     [Route("student-discount")]
     public ActionResult Discount()
     {
-        //var campus = HttpContext.Session.GetString("campus");
         var db = campusDbContext.DbContext(_campus);
-        //var discountStudentIds = db.tbl_student_discount
-        //                  .Select(d => d.student_id)
-        //                  .Distinct()
-        //                  .ToList();
-
-        //// Filter students who are in the discount table
-        //var studentsInDiscount = db.tbl_student
-        //                           .Where(s => discountStudentIds.Contains(s.student_id))
-        //                           .ToList();
         var data = (from s in db.TblStudent
                 join sd in db.TblStudentDiscount on s.StudentId equals sd.StudentId
                 select new Student

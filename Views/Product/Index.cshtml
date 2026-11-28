@@ -745,11 +745,16 @@ ViewData["HideHeader"] = true;
 
     $(document)
         .off("click", "#tblProduct .btnDeleteProduct")
-        .on("click", "#tblProduct .btnDeleteProduct", function (e) {
+        .on("click", "#tblProduct .btnDeleteProduct", async function (e) {
             e.preventDefault();
 
-            const table = $("#tblProduct").DataTable();
-            let rowElement = $(this).closest("tr");
+            const button = $(this);
+            if (button.prop("disabled")) {
+                return;
+            }
+
+            const table = tblProduct.DataTable();
+            let rowElement = button.closest("tr");
 
             if (rowElement.hasClass("child")) {
                 rowElement = rowElement.prev();
@@ -762,33 +767,46 @@ ViewData["HideHeader"] = true;
                 return;
             }
 
-            console.log("Delete product:", data);
+            button.prop("disabled", true);
 
-            if (!confirm("Are you sure you want to delete this product?")) {
-                return;
-            }
+            try {
+                const confirmation = typeof Swal !== "undefined" && typeof Swal?.fire === "function"
+                    ? await Swal.fire({
+                        title: "Delete product?",
+                        text: "This product will be deleted.",
+                        icon: "warning",
+                        showCancelButton: true,
+                        confirmButtonText: "Delete",
+                        cancelButtonText: "Cancel",
+                        confirmButtonColor: "#007bff",
+                        cancelButtonColor: "#6c757d",
+                        focusCancel: true
+                    })
+                    : { isConfirmed: window.confirm("Are you sure you want to delete this product?") };
 
-            $.ajax({
-                url: "/product/delete-product/" + data.productId,
-                type: "DELETE",
-
-                success: function (response) {
-                    const code = response.status?.code;
-                    const message = response.status?.message;
-
-                    if (code === "200" || code === 200) {
-                        ShowToastSuccess(message || "Deleted successfully!");
-                        tblProduct.DataTable().ajax.reload(null, false);
-                    } else {
-                        ShowToastError(message || "Delete failed.");
-                    }
-                },
-
-                error: function (xhr) {
-                    console.log(xhr.responseText);
-                    ShowToastError("Delete failed.");
+                if (!confirmation.isConfirmed) {
+                    return;
                 }
-            });
+
+                const response = await $.ajax({
+                    url: "/product/delete-product/" + data.productId,
+                    type: "DELETE"
+                });
+                const code = response?.status?.code;
+                const message = response?.status?.message;
+
+                if (code === "200" || code === 200) {
+                    ShowToastSuccess(message || "Deleted successfully!");
+                    table.ajax.reload(null, false);
+                } else {
+                    ShowToastError(message || "Delete failed.");
+                }
+            } catch (xhr) {
+                console.log(xhr?.responseText ?? xhr);
+                ShowToastError("Delete failed.");
+            } finally {
+                button.prop("disabled", false);
+            }
         });
 
     $("#radioPrimary1").off("change").on("change", function (e) {

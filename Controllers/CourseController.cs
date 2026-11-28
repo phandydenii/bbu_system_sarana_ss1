@@ -5,6 +5,8 @@ using BBU_SYSTEM.Models;
 using BBU_SYSTEM.Repository;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace BBU_SYSTEM.Controllers;
 
@@ -77,7 +79,7 @@ public class CourseController(ICampusDbContext campusDbContext,IMapper mapper, I
                 await db.SaveChangesAsync();
                 return new ServerResponse().Success("Update course success");
             }
-            
+
             var newData = mapper.Map<CourseDto, Course>(courseDto);
             await db.TblCourses.AddAsync(newData);
             await db.SaveChangesAsync();
@@ -86,6 +88,49 @@ public class CourseController(ICampusDbContext campusDbContext,IMapper mapper, I
         catch (Exception e)
         {
             return new ServerResponse().ErrorInternal(e);
+        }
+    }
+
+    [HttpDelete("delete/{courseId:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteCourse(
+        [FromRoute] int courseId,
+        CancellationToken cancellationToken)
+    {
+        var response = new ServerResponse();
+
+        if (courseId <= 0)
+        {
+            return response.BadRequest("Invalid course ID.");
+        }
+
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var course = await db.TblCourses
+                .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
+
+            if (course is null)
+            {
+                return response.NotFound("Course not found.");
+            }
+
+            db.TblCourses.Remove(course);
+            await db.SaveChangesAsync(cancellationToken);
+
+            return response.Success(msg: "Course deleted successfully.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return response.BadRequest("The course changed or was already deleted. Refresh the list and try again.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 547 })
+        {
+            return response.BadRequest("This course is linked to other records and cannot be deleted.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return response.ErrorInternal(ex);
         }
     }
 }

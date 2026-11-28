@@ -1,144 +1,393 @@
 ﻿@{
-    ViewData["Title"] = "Index";
+    ViewData["Title"] = "Course Management";
     ViewData["OpenMenu"] = "AcademicTask";
     ViewData["Action"] = "Course";
     ViewData["HideHeader"] = true;
 }
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h3 class="m-0 font-weight-bold text-dark">Course Management</h3>
-        <small class="text-muted">Manage academic courses, subject details, and curriculum specifications</small>
+
+<style>
+    #courseManagementPage .course-actions {
+        display: inline-flex;
+        gap: .375rem;
+        white-space: nowrap;
+    }
+
+    html:has(.course-delete-popup) {
+        scrollbar-gutter: stable;
+    }
+
+    #courseDeleteDialog {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        width: 30rem;
+        max-width: calc(100% - 2rem);
+        height: fit-content;
+        max-height: calc(100% - 2rem);
+        margin: auto;
+        overflow: auto;
+        padding: 2rem 1.5rem 1.5rem;
+        border: 0;
+        border-radius: .5rem;
+        background: #fff;
+        color: #343a40;
+        text-align: center;
+        box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .18);
+    }
+
+    #courseDeleteDialog::backdrop {
+        background: rgba(0, 0, 0, .5);
+    }
+
+    #courseDeleteDialog .course-warning {
+        display: grid;
+        place-items: center;
+        width: 4.75rem;
+        height: 4.75rem;
+        margin: 0 auto 1.25rem;
+        border: .2rem solid #ffc107;
+        border-radius: 50%;
+        color: #b78100;
+        font-size: 2.75rem;
+        line-height: 1;
+    }
+</style>
+
+<div id="courseManagementPage" class="container-fluid px-0 pt-3">
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <div class="mb-2 mr-3">
+            <h1 class="h3 m-0 font-weight-bold text-dark">Course Management</h1>
+            <small class="text-muted">Manage academic courses, subject details, and curriculum specifications</small>
+        </div>
+        <button type="button" id="btnAddNew" class="btn btn-primary mb-2">
+            <i class="fas fa-plus-circle mr-1" aria-hidden="true"></i> New Course
+        </button>
     </div>
-</div>
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Courses</h3>
-                <button type="button" id="btnAddNew" class="btn btn-success btn-sm float-right">
-                    <i class="fas fa-plus"></i>
-                    Add New
-                </button>
-            </div>
-            <div class="card-body">
-                <table id="tblCourse" class="table table-sm table-bordered table-striped" style="width: 100%;">
-                    <thead>
-                    <tr>
-                        <th>id</th>
-                        <th>full_name</th>
-                        <th>full_name_khmer</th>
-                        <th>short_name</th>
-                        <th>short_name_khmer</th>
-                        <th>credit</th>
-                        <th>hours</th>
-                        <th>status</th>
-                    </tr>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-3 p-md-4">
+            <div class="table-responsive">
+                <table id="tblCourse"
+                       class="table table-sm table-hover table-bordered table-striped w-100"
+                       style="width:100%;">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Course ID</th>
+                            <th>Full Name</th>
+                            <th>Full Name (Khmer)</th>
+                            <th>Short Name</th>
+                            <th>Short Name (Khmer)</th>
+                            <th>Credit</th>
+                            <th>Hours</th>
+                            <th class="text-center" style="width: 180px;">Action</th>
+                        </tr>
                     </thead>
-                    <tbody>
-                    </tbody>
+                    <tbody></tbody>
                 </table>
             </div>
         </div>
     </div>
 </div>
-<script src="/AdminLTE/plugins/jquery/jquery.min.js"></script>
-<partial name="_Course"/>
+
+<script src="~/AdminLTE/plugins/jquery/jquery.min.js"></script>
+<partial name="_Course" />
+
+<dialog id="courseDeleteDialog"
+        aria-labelledby="courseDeleteTitle"
+        aria-describedby="courseDeleteDescription">
+    <form method="dialog" class="m-0">
+        <div class="course-warning" aria-hidden="true">!</div>
+        <h2 id="courseDeleteTitle" class="h5 font-weight-bold mb-3">Delete course?</h2>
+        <p id="courseDeleteDescription" class="mb-4"></p>
+        <button type="submit" class="btn btn-primary" value="delete">Delete</button>
+        <button type="submit" class="btn btn-secondary ml-2" value="cancel" autofocus>Cancel</button>
+    </form>
+</dialog>
 
 @section Scripts
 {
     <script>
-        const tblCourse = $("#tblCourse");
-        const modalCourse = $("#modalCourse");
-        const formCourse = $("#formCourse");
+        let courseTable = null;
+        let courseDeleteInProgress = false;
+
         $(document).ready(function () {
             fetchCourse();
+
+            $("#modalCourse")
+                .on("shown.bs.modal", function () {
+                    $("#courseDto_CourseFullName").trigger("focus");
+                })
+                .on("hidden.bs.modal", clearCourseForm);
         });
+
+        function reloadCourseTable() {
+            if (courseTable) {
+                courseTable.ajax.reload(null, false);
+            }
+        }
+
         function fetchCourse() {
-            tblCourse.DataTable().clear().destroy();
-            tblCourse.DataTable({
+            const tblCourse = $("#tblCourse");
+
+            if ($.fn.DataTable.isDataTable("#tblCourse")) {
+                tblCourse.DataTable().clear().destroy();
+                tblCourse.empty();
+            }
+
+            courseTable = tblCourse.DataTable({
+                paging: true,
+                lengthChange: true,
+                searching: true,
+                ordering: true,
+                info: true,
+
+                responsive: true,
+
                 processing: true,
                 serverSide: true,
-                responsive: true,
+
                 ajax: {
                     url: "/course/get-courses",
                     type: "POST",
+                    error: function (xhr) {
+                        console.log(xhr.responseText);
+                        ShowToastError("Cannot load course data.");
+                    }
                 },
+
                 columns: [
-                    {data: "courseId"},
-                    {data: "courseFullName"},
-                    {data: "courseFullNameInKhmer"},
-                    {data: "courseShortName"},
-                    {data: "courseShortNameInKhmer"},
-                    {data: "credit"},
-                    {data: "numberOfHours"},
+                    { data: "courseId" },
+                    { data: "courseFullName" },
+                    { data: "courseFullNameInKhmer" },
+                    { data: "courseShortName" },
+                    { data: "courseShortNameInKhmer" },
+                    { data: "credit" },
+                    { data: "numberOfHours" },
                     {
+                        title: "Action",
                         data: null,
-                        render: function (data, type, row) {
+                        width: "180px",
+                        responsivePriority: 1,
+                        className: "dt-action text-center",
+                        orderable: false,
+                        searchable: false,
+                        render: function () {
                             return `
-                        <a id="btnEdit" class="btn btn-success btn-sm"><i class='fas fa-edit'></i> Edit</a>
-                        <a id="btnDelete" class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i> Delete</a>
-                    `;
+                                <div class="course-actions">
+                                    <button type="button" class="btn btn-warning btn-sm btnEditCourse">
+                                        <i class="fas fa-edit" aria-hidden="true"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-sm btnDeleteCourse">
+                                        <i class="fas fa-trash" aria-hidden="true"></i> Delete
+                                    </button>
+                                </div>
+                            `;
                         }
                     }
                 ],
+
                 initComplete: function () {
-                    MyApp.utils.dataTableDebounceSearch("#tblCourse",500);
-                } 
-            })
+                    let api = this.api();
+
+                    MyApp.utils.dataTableDebounceSearch("#tblCourse", 500);
+
+                    setTimeout(function () {
+                        api.columns.adjust();
+                    }, 500);
+                },
+
+                drawCallback: function () {
+                    this.api().columns.adjust();
+                }
+            });
+
+            setTimeout(function () {
+                if (courseTable) {
+                    courseTable.columns.adjust();
+                }
+            }, 1000);
         }
 
-        formCourse.on("submit", function (event) {
+        function clearCourseForm() {
+            $("#formCourse")[0]?.reset();
+            $("#courseDto_CourseId").val(0);
+        }
+
+        function openAddCourse() {
+            clearCourseForm();
+
+            $("#modalCourse").find(".modal-title").text("New Course");
+            $("#modalCourse").modal("show");
+        }
+
+        $("#btnAddNew").on("click", function () {
+            openAddCourse();
+        });
+
+        $("#tblCourse").on("click", ".btnEditCourse", function () {
+            let rowElement = $(this).closest("tr");
+
+            if (rowElement.hasClass("child")) {
+                rowElement = rowElement.prev();
+            }
+
+            const selectedRow = courseTable.row(rowElement).data();
+
+            if (!selectedRow) {
+                ShowToastError("Cannot get selected course data.");
+                return;
+            }
+
+            $("#modalCourse").find(".modal-title").text("Edit Course");
+
+            $("#courseDto_CourseId").val(selectedRow.courseId);
+            $("#courseDto_CourseFullName").val(selectedRow.courseFullName);
+            $("#courseDto_CourseShortName").val(selectedRow.courseShortName);
+            $("#courseDto_CourseFullNameInKhmer").val(selectedRow.courseFullNameInKhmer);
+            $("#courseDto_CourseShortNameInKhmer").val(selectedRow.courseShortNameInKhmer);
+            $("#courseDto_Credit").val(selectedRow.credit);
+            $("#courseDto_NumberOfHours").val(selectedRow.numberOfHours);
+
+            $("#modalCourse").modal("show");
+        });
+
+        async function confirmCourseDeletion(courseId) {
+            const message = "Course #" + courseId + " will be deleted.";
+
+            if (typeof Swal !== "undefined" && typeof Swal?.fire === "function") {
+                const hasScrollbar = window.innerWidth > document.documentElement.clientWidth;
+                const keepScrollbarGutter = hasScrollbar &&
+                    CSS.supports("scrollbar-gutter: stable") &&
+                    CSS.supports("selector(:has(*))");
+
+                const confirmation = await Swal.fire({
+                    target: document.body,
+                    position: "center",
+                    title: "Delete course?",
+                    text: message,
+                    icon: "warning",
+                    showCancelButton: true,
+                    confirmButtonText: "Delete",
+                    cancelButtonText: "Cancel",
+                    confirmButtonColor: "#007bff",
+                    cancelButtonColor: "#6c757d",
+                    focusCancel: true,
+                    heightAuto: false,
+                    scrollbarPadding: hasScrollbar && !keepScrollbarGutter,
+                    ...(keepScrollbarGutter ? {
+                        customClass: { container: "course-delete-popup" }
+                    } : {})
+                });
+
+                return confirmation.isConfirmed;
+            }
+
+            const dialog = document.getElementById("courseDeleteDialog");
+            document.getElementById("courseDeleteDescription").textContent = message;
+            dialog.returnValue = "";
+
+            return new Promise(function (resolve) {
+                dialog.showModal();
+                dialog.addEventListener("close", function () {
+                    resolve(dialog.returnValue === "delete");
+                }, { once: true });
+            });
+        }
+
+        $("#tblCourse").on("click", ".btnDeleteCourse", async function () {
+            if (courseDeleteInProgress) {
+                return;
+            }
+
+            const button = $(this);
+            let rowElement = button.closest("tr");
+
+            if (rowElement.hasClass("child")) {
+                rowElement = rowElement.prev();
+            }
+
+            const courseId = courseTable.row(rowElement).data()?.courseId;
+
+            if (!courseId) {
+                ShowToastError("Cannot get selected course data.");
+                return;
+            }
+
+            courseDeleteInProgress = true;
+
+            try {
+                if (!await confirmCourseDeletion(courseId)) {
+                    return;
+                }
+
+                const token = $("#courseManagementPage input[name='__RequestVerificationToken']").val();
+                if (!token) {
+                    ShowToastError("Refresh the page and try deleting again.");
+                    return;
+                }
+
+                button.prop("disabled", true);
+                const response = await $.ajax({
+                    url: "/course/delete/" + encodeURIComponent(courseId),
+                    type: "DELETE",
+                    data: { __RequestVerificationToken: token }
+                });
+
+                const code = response?.status?.code;
+                const message = response?.status?.message;
+
+                if (code === "200" || code === 200) {
+                    ShowToastSuccess(message || "Deleted successfully!");
+                    reloadCourseTable();
+                } else {
+                    ShowToastError(message || "Delete failed.");
+                }
+            } catch (xhr) {
+                const message = xhr?.responseJSON?.status?.message || xhr?.responseJSON?.message;
+                const fallback = xhr?.status ? "Course delete failed (HTTP " + xhr.status + ")." : "Course delete failed.";
+                ShowToastError(message || fallback);
+            } finally {
+                button.prop("disabled", false);
+                courseDeleteInProgress = false;
+            }
+        });
+
+        $("#formCourse").on("submit", function (event) {
             event.preventDefault();
+
+            const courseId = $("#courseDto_CourseId").val() || "0";
+            const formData = $(this).serialize();
             showLoading();
-            const form = $(this);
-            const formData = form.serialize();
+
             $.ajax({
-                url: '/course/save-changes',
-                method: 'POST',
+                url: "/course/save-changes",
+                method: "POST",
                 data: formData,
                 success: function (response) {
-                    if (response.status.code === "200") {
-                        ShowToastSuccess("Saved successfully!");
-                        tblCourse.DataTable().ajax.reload();
-                        formCourse[0].reset();
-                        modalCourse.modal("hide");
+                    const code = response?.status?.code;
+                    const message = response?.status?.message || response?.message;
+
+                    if (code === "200" || code === 200) {
+                        ShowToastSuccess(message || (courseId === "0" ? "Saved successfully!" : "Updated successfully!"));
+                        $("#modalCourse").modal("hide");
+                        reloadCourseTable();
                     } else {
-                        ShowToastError(response.message);
+                        ShowToastError(message || "Save failed.");
                     }
                 },
-                error: function (error) {
-                    if (xhr.responseJSON?.status?.message) {
-                        ShowToastError(xhr.responseJSON.status.message);
-                    } else if (xhr.responseJSON?.message) {
-                        ShowToastError(xhr.responseJSON.message);
-                    } else {
-                        ShowToastError(xhr.responseText || "Server error.");
-                    }
+                error: function (xhr) {
+                    const message = xhr.responseJSON?.status?.message ||
+                        xhr.responseJSON?.message ||
+                        xhr.responseText ||
+                        "Server error.";
+                    ShowToastError(message);
                 },
                 complete: function () {
                     hideLoading(2);
                 }
-            }); 
+            });
         });
-        $("#btnAddNew").click(function () {
-            modalCourse.modal("show");
-        })
-        tblCourse.on("click","#btnEdit", function (event) {
-            event.preventDefault();
-            const $row = $(this).closest("tr");
-            const data = tblCourse.DataTable().row($row).data(); 
-            $("#courseDto_CourseId").val(data.courseId);
-            $("#courseDto_CourseFullName").val(data.courseFullName);
-            $("#courseDto_CourseShortName").val(data.courseShortName);
-            $("#courseDto_CourseFullNameInKhmer").val(data.courseFullNameInKhmer);
-            $("#courseDto_CourseShortNameInKhmer").val(data.courseShortNameInKhmer);
-            $("#courseDto_Credit").val(data.credit);
-            $("#courseDto_NumberOfHours").val(data.numberOfHours); 
-            modalCourse.modal("show");
-        })
-        $("#btnClose").click(function () {
-            formCourse[0].reset();
-            modalCourse.modal("hide");
-        })
     </script>
 }

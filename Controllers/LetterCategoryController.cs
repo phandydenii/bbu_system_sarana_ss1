@@ -5,6 +5,7 @@ using BBU_SYSTEM.Models;
 using BBU_SYSTEM.Repository;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace BBU_SYSTEM.Controllers;
@@ -81,6 +82,62 @@ public class LetterCategoryController(
             return new ServerResponse().Success();
         }
         catch (Exception ex)
+        {
+            return new ServerResponse().ErrorInternal(ex);
+        }
+    }
+
+    [HttpPost("delete/{categoryId:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(
+        [FromRoute] int categoryId,
+        CancellationToken cancellationToken)
+    {
+        if (categoryId <= 0)
+        {
+            return new ServerResponse().BadRequest("Invalid letter category ID.");
+        }
+
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var category = await db.TblLetterCategory
+                .FirstOrDefaultAsync(x => x.CategoryId == categoryId, cancellationToken);
+
+            if (category is null)
+            {
+                return new ServerResponse().NotFound("Letter category not found in this campus.");
+            }
+
+            db.TblLetterCategory.Remove(category);
+            await db.SaveChangesAsync(cancellationToken);
+
+            return new ServerResponse().Success(
+                new { categoryId }, "Letter category deleted successfully.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new
+            {
+                status = new
+                {
+                    code = "409",
+                    message = "The letter category changed. Refresh the list and try again."
+                }
+            });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 547 })
+        {
+            return Conflict(new
+            {
+                status = new
+                {
+                    code = "409",
+                    message = "A database constraint prevents deleting this letter category."
+                }
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new ServerResponse().ErrorInternal(ex);
         }

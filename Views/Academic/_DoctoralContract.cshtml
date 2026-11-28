@@ -1,28 +1,66 @@
-﻿@using BBU_SYSTEM.DTOs
-@{
-    var doctoralContractDto = new DoctoralContractDto();
-}
+﻿<style>
+    #DoctoralContractModal .modal-content {
+        border: 0;
+        border-radius: .75rem;
+    }
 
-<div class="modal fade" id="DoctoralContractModal" data-backdrop="static">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
+    #DoctoralContractModal .modal-header {
+        align-items: center;
+        padding: 1rem 1.5rem;
+        background: #1b1768;
+        color: #fff;
+    }
 
+    #DoctoralContractModal .modal-header .close {
+        color: inherit;
+        opacity: .85;
+        text-shadow: none;
+    }
+
+    #DoctoralContractModal .modal-body {
+        padding: 1.5rem;
+    }
+
+    #DoctoralContractModal .modal-footer {
+        padding: .875rem 1.5rem;
+        background: #f8f9fc;
+    }
+
+    #DoctoralContractModal label {
+        color: #24224b;
+    }
+
+    #DoctoralContractModal textarea {
+        resize: vertical;
+    }
+</style>
+
+<div class="modal fade"
+     id="DoctoralContractModal"
+     data-backdrop="static"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="doctoralContractModalTitle"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content shadow">
             <div class="modal-header">
-                <h4 class="modal-title">Doctoral Contract</h4>
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-file-contract mr-2" aria-hidden="true"></i>
+                    <h2 id="doctoralContractModalTitle" class="modal-title h5 font-weight-bold">Doctoral Contract</h2>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
 
             <div class="modal-body">
                 <form id="doctoralContractForm">
+                    <input type="hidden" id="doctoralContract_ContractId" name="ContractId" value="0" />
 
-                    <input type="hidden"
-                           id="doctoralContract_ContractId"
-                           name="ContractId"
-                           value="0"
-                           class="form-control" />
-
-                    <div class="row">
-                        <div class="col-6">
-                            <label>Student ID</label>
+                    <div class="form-row">
+                        <div class="form-group col-12 col-sm-6">
+                            <label for="doctoralContract_StudentId">Student ID <span class="text-danger" aria-hidden="true">*</span></label>
                             <input type="text"
                                    id="doctoralContract_StudentId"
                                    name="StudentId"
@@ -30,77 +68,60 @@
                                    placeholder="Enter student ID"
                                    required />
                         </div>
-
-                        <div class="col-6">
-                            <label>Term No</label>
+                        <div class="form-group col-6 col-sm-3">
+                            <label for="doctoralContract_TermNo">Term No.</label>
                             <input type="number"
                                    id="doctoralContract_TermNo"
                                    name="TermNo"
                                    class="form-control"
-                                   placeholder="Enter term no"
-                                   min="0"
-                                   value="0"/>
+                                   min="0" />
                         </div>
-                    </div>
-
-                    <div class="row mt-2">
-                        <div class="col-6">
-                            <label>Fee</label>
+                        <div class="form-group col-6 col-sm-3">
+                            <label for="doctoralContract_Fee">Fee</label>
                             <input type="number"
                                    id="doctoralContract_Fee"
                                    name="Fee"
                                    class="form-control"
-                                   placeholder="Enter fee"
                                    min="0"
-                                   step="0.01"
-                                   value="0"/>
+                                   step="0.01" />
                         </div>
+                    </div>
 
-                        <div class="col-6">
-                            <label>Start Date</label>
+                    <div class="form-row">
+                        <div class="form-group col-12 col-sm-6">
+                            <label for="doctoralContract_StartDate">Start Date</label>
                             <input type="date"
                                    id="doctoralContract_StartDate"
                                    name="StartDate"
                                    class="form-control" />
                         </div>
-                    </div>
-
-                    <div class="row mt-2">
-                        <div class="col-6">
-                            <label>End Date</label>
+                        <div class="form-group col-12 col-sm-6">
+                            <label for="doctoralContract_EndDate">End Date</label>
                             <input type="date"
                                    id="doctoralContract_EndDate"
                                    name="EndDate"
                                    class="form-control" />
                         </div>
-
-                        <div class="col-6">
-                            <label>Note</label>
-                            <input type="text"
-                                   id="doctoralContract_Note"
-                                   name="Note"
-                                   class="form-control"
-                                   placeholder="Enter note" />
-                        </div>
                     </div>
 
+                    <div class="form-group mb-0">
+                        <label for="doctoralContract_Note">Note</label>
+                        <textarea id="doctoralContract_Note"
+                                  name="Note"
+                                  class="form-control"
+                                  rows="3"></textarea>
+                    </div>
                 </form>
             </div>
 
             <div class="modal-footer">
-                <button type="submit"
-                        form="doctoralContractForm"
-                        class="btn btn-primary float-right">
-                    <i class="fas fa-save"></i> Save Change
+                <button type="button" id="btnCloseDoctoralContract" class="btn btn-outline-secondary" data-dismiss="modal">
+                    Close
                 </button>
-
-                <button type="button"
-                        id="btnCloseDoctoralContract"
-                        class="btn btn-danger float-right">
-                    <i class="fas fa-close"></i> Close
+                <button type="submit" form="doctoralContractForm" class="btn btn-primary">
+                    <i class="fas fa-save mr-1" aria-hidden="true"></i> Save Changes
                 </button>
             </div>
-
         </div>
     </div>
 </div>
