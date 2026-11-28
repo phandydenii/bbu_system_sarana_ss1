@@ -26,6 +26,10 @@
         padding: 10px;
     }
 
+    #CreateRegistryModal #tblScholarship thead th:last-child {
+        text-align: center;
+    }
+
     #CreateRegistryModal.create-registry-fullscreen .create-registry-dialog {
         width: 100vw;
         max-width: none;
@@ -358,10 +362,10 @@
     const resume = $("#Resume");
 
 
-    const tblScholarship = $("#tblScholarship");
+    const tblScholarship = createRegistryModal.find("#tblScholarship");
     const tblCertificate = $("#tblCertificate");
 
-    const btnAddScholarship = $("#btnAddScholarship");
+    const btnAddScholarship = tblScholarship.find("#btnAddScholarship");
     const btnAddCertificate = $("#btnAddCertificate");
 
     let certificates = [], scholarships = [];
@@ -1171,6 +1175,20 @@
         ]);
     });
 
+    tblScholarship.on("click", ".btnDeleteScholarship", function () {
+        const row = $(this).closest("tr");
+        row.find("select.select2-hidden-accessible").each(function () {
+            $(this).select2("destroy");
+        });
+        row.remove();
+
+        tblScholarship.find("tbody tr").each(function (index) {
+            $(this).find("input[name], select[name]").each(function () {
+                this.name = this.name.replace(/\[\d+\]/, "[" + index + "]");
+            });
+        });
+    });
+
     function buildScholarshipOptions(selectedId) {
         let html = ``;
         scholarships.forEach(c => {
@@ -1225,9 +1243,11 @@
                     <td>
                         <input type="number" value="${params[5]}" class="form-control form-control-sm" name="registryReq.Scholarships[${index}].Amount" min="0"/>
                     </td>
-                    <td>
-                        <a id="btnEdit" class="btn btn-success btn-sm"><i class='fas fa-edit'></i></a>
-                        <a id="btnDelete" class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i></a>
+                    <td class="text-center align-middle text-nowrap">
+                        <button type="button" class="btn btn-danger btn-sm btnDeleteScholarship"
+                                title="Delete scholarship" aria-label="Delete scholarship">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                        </button>
                     </td>
                 </tr>
             `);
@@ -1307,3 +1327,4 @@
     }
     })();
 </script>
+

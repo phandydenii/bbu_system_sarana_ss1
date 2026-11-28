@@ -1,78 +1,100 @@
-@using BBU_SYSTEM.DTOs
-@{
-    var roomDto = new RoomDto();
-}
+<style>
+    #RoomModal .modal-content {
+        border: 0;
+        border-radius: .75rem;
+    }
 
-<div class="modal fade" id="RoomModal" data-backdrop="static">
-    <div class="modal-dialog modal-md">
-        <div class="modal-content">
+    #RoomModal .modal-header {
+        align-items: center;
+        padding: 1rem 1.5rem;
+        background: #1b1768;
+        color: #fff;
+    }
 
+    #RoomModal .modal-header .close {
+        color: inherit;
+        opacity: .85;
+        text-shadow: none;
+    }
+
+    #RoomModal .modal-body {
+        padding: 1.5rem;
+    }
+
+    #RoomModal .modal-footer {
+        padding: .875rem 1.5rem;
+        background: #f8f9fc;
+    }
+
+    #RoomModal label {
+        color: #24224b;
+    }
+</style>
+
+<div class="modal fade"
+     id="RoomModal"
+     data-backdrop="static"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="roomModalTitle"
+     aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content shadow">
             <div class="modal-header">
-                <h4 class="modal-title">Room</h4>
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-door-open mr-2" aria-hidden="true"></i>
+                    <h2 id="roomModalTitle" class="modal-title h5 font-weight-bold">Room</h2>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
 
             <div class="modal-body">
                 <form id="roomForm">
+                    <input type="hidden" id="room_RoomId" name="RoomId" value="0" />
 
-                    <input type="hidden"
-                           id="room_RoomId"
-                           name="RoomId"
-                           value="0"
-                           class="form-control" />
-
-                    <div class="row">
-                        <div class="col-12">
-                            <label class="required">Room Name</label>
-                            <input type="text"
-                                   id="room_RoomName"
-                                   name="RoomName"
-                                   class="form-control"
-                                   placeholder="Enter room name"
-                                   required />
-                        </div>
+                    <div class="form-group">
+                        <label for="room_RoomName">Room Name <span class="text-danger" aria-hidden="true">*</span></label>
+                        <input type="text"
+                               id="room_RoomName"
+                               name="RoomName"
+                               class="form-control"
+                               placeholder="Enter room name"
+                               required />
                     </div>
 
-                    <div class="row mt-2">
-                        <div class="col-6">
-                            <label>Capacity</label>
+                    <div class="form-row">
+                        <div class="form-group col-12 col-sm-6 mb-sm-0">
+                            <label for="room_Capacity">Capacity <span class="text-danger" aria-hidden="true">*</span></label>
                             <input type="number"
                                    id="room_Capacity"
                                    name="Capacity"
                                    class="form-control"
-                                   placeholder="Capacity"
                                    min="0"
-                                   value="0"
                                    required />
                         </div>
-
-                        <div class="col-6">
-                            <label class="required">Room Type</label>
+                        <div class="form-group col-12 col-sm-6 mb-0">
+                            <label for="room_RoomType">Room Type <span class="text-danger" aria-hidden="true">*</span></label>
                             <input type="text"
                                    id="room_RoomType"
                                    name="RoomType"
                                    class="form-control"
-                                   placeholder="Room type"
+                                   placeholder="Enter room type"
                                    required />
                         </div>
                     </div>
-
                 </form>
             </div>
 
             <div class="modal-footer">
-                <button type="submit"
-                        form="roomForm"
-                        class="btn btn-primary float-right">
-                    <i class="fas fa-save"></i> Save Change
+                <button type="button" id="btnCloseRoom" class="btn btn-outline-secondary" data-dismiss="modal">
+                    Close
                 </button>
-
-                <button type="button"
-                        id="btnCloseRoom"
-                        class="btn btn-danger float-right">
-                    <i class="fas fa-close"></i> Close
+                <button type="submit" form="roomForm" class="btn btn-primary">
+                    <i class="fas fa-save mr-1" aria-hidden="true"></i> Save Changes
                 </button>
             </div>
-
         </div>
     </div>
 </div>

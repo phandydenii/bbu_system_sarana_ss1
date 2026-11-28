@@ -1,52 +1,105 @@
 @using BBU_SYSTEM.DTOs
 @{
-    var courseDto = new CourseDto(); 
+    var courseDto = new CourseDto();
 }
-<div class="modal fade" id="modalCourse" data-backdrop="static">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
+
+<style>
+    #modalCourse .modal-content {
+        border: 0;
+        border-radius: .75rem;
+    }
+
+    #modalCourse .modal-header {
+        align-items: center;
+        padding: 1rem 1.5rem;
+        background: #1b1768;
+        color: #fff;
+    }
+
+    #modalCourse .modal-header .close {
+        color: inherit;
+        opacity: .85;
+        text-shadow: none;
+    }
+
+    #modalCourse .modal-body {
+        padding: 1.5rem;
+    }
+
+    #modalCourse .modal-footer {
+        padding: .875rem 1.5rem;
+        background: #f8f9fc;
+    }
+
+    #modalCourse label {
+        color: #24224b;
+    }
+</style>
+
+<div class="modal fade"
+     id="modalCourse"
+     data-backdrop="static"
+     tabindex="-1"
+     role="dialog"
+     aria-labelledby="courseModalTitle"
+     aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content shadow">
             <div class="modal-header">
-                <h4 class="modal-title">Course</h4>
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-book mr-2" aria-hidden="true"></i>
+                    <h2 id="courseModalTitle" class="modal-title h5 font-weight-bold">Course</h2>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
+
             <div class="modal-body">
                 <form id="formCourse">
-                    <input asp-for="@courseDto.CourseId" hidden readonly class="form-control" value="0"/>
-                    <div class="row">
-                        <div class="col-8">
-                            <label >Course Full Name</label>
-                            <input type="text" asp-for="@courseDto.CourseFullName" class="form-control" placeholder="Full name" required/>
+                    <input type="hidden" asp-for="@courseDto.CourseId" value="0" />
+
+                    <div class="form-row">
+                        <div class="form-group col-12 col-sm-8">
+                            <label asp-for="@courseDto.CourseFullName">Course Full Name <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" asp-for="@courseDto.CourseFullName" class="form-control" placeholder="Full name" required />
                         </div>
-                        <div class="col-4">
-                            <label >Short Name</label>
-                            <input type="text" asp-for="@courseDto.CourseShortName" class="form-control" placeholder="Short name" required/>
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-8">
-                            <label >Course Full Name Khmer</label>
-                            <input type="text" asp-for="@courseDto.CourseFullNameInKhmer" class="form-control" placeholder="Full name khmer" required/>
-                        </div>
-                        <div class="col-4">
-                            <label >Short Name Khmer</label>
-                            <input type="text" asp-for="@courseDto.CourseShortNameInKhmer" class="form-control" placeholder="Short name khmer" required/>
+                        <div class="form-group col-12 col-sm-4">
+                            <label asp-for="@courseDto.CourseShortName">Short Name <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" asp-for="@courseDto.CourseShortName" class="form-control" placeholder="Short name" required />
                         </div>
                     </div>
-                    <div class="row">
-                        <div class="col-8">
-                            <label >Credit</label>
-                            <input type="number" asp-for="@courseDto.Credit" class="form-control" min="0" value="0"/>
+
+                    <div class="form-row">
+                        <div class="form-group col-12 col-sm-8">
+                            <label asp-for="@courseDto.CourseFullNameInKhmer">Course Full Name (Khmer) <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" asp-for="@courseDto.CourseFullNameInKhmer" class="form-control" placeholder="Full name in Khmer" required />
                         </div>
-                        <div class="col-4">
-                            <label >Number of Hours</label>
-                            <input type="number" asp-for="@courseDto.NumberOfHours" class="form-control" min="0" value="0"/>
+                        <div class="form-group col-12 col-sm-4">
+                            <label asp-for="@courseDto.CourseShortNameInKhmer">Short Name (Khmer) <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" asp-for="@courseDto.CourseShortNameInKhmer" class="form-control" placeholder="Short name in Khmer" required />
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-6 mb-0">
+                            <label asp-for="@courseDto.Credit">Credit</label>
+                            <input type="number" asp-for="@courseDto.Credit" class="form-control" min="0" value="0" />
+                        </div>
+                        <div class="form-group col-6 mb-0">
+                            <label asp-for="@courseDto.NumberOfHours">Number of Hours</label>
+                            <input type="number" asp-for="@courseDto.NumberOfHours" class="form-control" min="0" value="0" />
                         </div>
                     </div>
                 </form>
             </div>
+
             <div class="modal-footer">
-                <button type="submit" form="formCourse" class="btn btn-primary float-right"><i class="fas fa-save"></i> Save changes
+                <button type="button" id="btnClose" class="btn btn-outline-secondary" data-dismiss="modal">
+                    Close
                 </button>
-                <button type="button" id="btnClose" class="btn btn-danger float-right"><i class="fas fa-close"></i> Close
+                <button type="submit" form="formCourse" class="btn btn-primary">
+                    <i class="fas fa-save mr-1" aria-hidden="true"></i> Save Changes
                 </button>
             </div>
         </div>

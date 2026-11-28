@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using BBU_SYSTEM.Repository;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Data.SqlClient;
 
 namespace BBU_SYSTEM.Controllers;
 
@@ -60,7 +62,7 @@ public class LetterCertificateController(
                     return new ServerResponse().NotFound();
                 }
                 var yearNum = DateTime.Now.Year.ToString();
-                var getMaxLetterCert = db.TblLetterCertifications.OrderByDescending(x=>x.Id).AsQueryable(); 
+                var getMaxLetterCert = db.TblLetterCertifications.OrderByDescending(x=> x.Id).AsQueryable(); 
                 
                 letterCertification.StuId = letterCertification.StuId!.ToLower().Replace(_campus, "");
                 if (category.IsStartNewNumber is true)
@@ -169,6 +171,48 @@ public class LetterCertificateController(
         catch (Exception e)
         {
             return new ServerResponse().ErrorInternal(e);
+        }
+    }
+
+    [HttpPost("delete-pending/{id:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePending(
+        [FromRoute] int id,
+        CancellationToken cancellationToken)
+    {
+        if (id <= 0)
+        {
+            return new ServerResponse().BadRequest("Invalid letter ID.");
+        }
+
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var letter = db.TblLetterCertifications.Where(record => record.Id == id);
+
+            var deleted = await letter
+                .Where(record => record.IssuedStatus != true)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            if (deleted > 0)
+            {
+                return new ServerResponse().Success(new { id }, "Letter deleted successfully.");
+            }
+
+            if (!await letter.AnyAsync(cancellationToken))
+            {
+                return new ServerResponse().NotFound("Letter not found in this campus.");
+            }
+
+            return new ServerResponse().BadRequest("This letter has already been issued.");
+        }
+        catch (SqlException ex) when (ex.Number == 547)
+        {
+            return new ServerResponse().BadRequest("A database constraint prevents deleting this letter.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new ServerResponse().ErrorInternal(ex);
         }
     }
 }

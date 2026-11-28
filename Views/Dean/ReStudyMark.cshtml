@@ -1,9 +1,9 @@
 ﻿@model BBU_SYSTEM.ViewModel.ListData
 @{
-    ViewData["Title"] = "Index";
-    ViewData["OpenMenu"] = "Dean";
-    ViewData["Action"] = "RestudyMark";
-    ViewData["HideHeader"] = true;
+ViewData["Title"] = "Index";
+ViewData["OpenMenu"] = "Dean";
+ViewData["Action"] = "RestudyMark";
+ViewData["HideHeader"] = true;
 }
 <style>
     .glass-card {
@@ -126,6 +126,10 @@
         background: #f0fdf4;
     }
 
+    #tblStudentScore tbody tr.highlight > td {
+        background: #dcfce7;
+    }
+
     .history-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -166,13 +170,13 @@
         }
     }
 </style>
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center pt-3 mb-3">
     <div>
         <h3 class="m-0 font-weight-bold text-dark">Re-study Mark</h3>
         <small class="text-muted">Record, update, and track student grades for re-study courses and retaken subjects</small>
     </div>
 </div>
-<div class="py-2">
+<div id="restudyMark" class="py-2">
     <div class="card glass-card">
         <div class="card-body">
             <div class="row">
@@ -185,13 +189,13 @@
                         </div>
                         <div class="row">
                             <div class="col-md-4 mb-3">
-                                <label class="form-label-sm">Student ID</label>
+                                <label class="form-label-sm" for="studentId">Student ID</label>
                                 <div class="input-group input-group-sm student-search-box">
                                     <input type="text" class="form-control" id="studentId" readonly>
-                                    <div class="input-group-append" style="cursor: pointer;" id="btnSearchStudent">
-                                        <span class="input-group-text">
-                                            <i class="fa-solid fa-magnifying-glass"></i>
-                                        </span>
+                                    <div class="input-group-append">
+                                        <button type="button" id="btnSearchStudent" class="input-group-text" aria-label="Search students">
+                                            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -311,15 +315,14 @@
                                    class="table table-sm table-modern table-bordered table-hover text-nowrap"
                                    style="width: 100%;">
                                 <thead>
-                                    <tr>
-                                        <th class="hide-col">course_id</th>
-                                        <th>Term</th>
-                                        <th>Course Name</th>
-                                        <th>Midterm</th>
-                                        <th>Final</th>
-                                        <th>Total</th>
-                                        <th>#</th>
-                                    </tr>
+                                <tr>
+                                    <th>Term</th>
+                                    <th>Course Name</th>
+                                    <th>Midterm</th>
+                                    <th>Final</th>
+                                    <th>Total</th>
+                                    <th>History</th>
+                                </tr>
                                 </thead>
                                 <tbody></tbody>
                             </table>
@@ -342,12 +345,12 @@
                                 <table id="tblExamScoreHistory"
                                        class="table table-sm table-bordered table-modern table-head-fixed text-nowrap">
                                     <thead>
-                                        <tr>
-                                            <th>ID</th>
-                                            <th>Term</th>
-                                            <th>Midterm</th>
-                                            <th>Final</th>
-                                        </tr>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Term</th>
+                                        <th>Midterm</th>
+                                        <th>Final</th>
+                                    </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
@@ -366,11 +369,11 @@
                                 <table id="tblReStudyScoreHistory"
                                        class="table table-sm table-bordered table-modern table-head-fixed text-nowrap">
                                     <thead>
-                                        <tr>
-                                            <th>ID</th>
-                                            <th>Midterm</th>
-                                            <th>Final</th>
-                                        </tr>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Midterm</th>
+                                        <th>Final</th>
+                                    </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
@@ -389,12 +392,12 @@
                                 <table id="tblReExam1"
                                        class="table table-sm table-bordered table-modern table-head-fixed text-nowrap">
                                     <thead>
-                                        <tr>
-                                            <th>ID</th>
-                                            <th>Term</th>
-                                            <th>Midterm</th>
-                                            <th>Final</th>
-                                        </tr>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Term</th>
+                                        <th>Midterm</th>
+                                        <th>Final</th>
+                                    </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
@@ -413,12 +416,12 @@
                                 <table id="tblReExam2"
                                        class="table table-sm table-bordered table-modern table-head-fixed text-nowrap">
                                     <thead>
-                                        <tr>
-                                            <th>ID</th>
-                                            <th>Term</th>
-                                            <th>Midterm</th>
-                                            <th>Final</th>
-                                        </tr>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Term</th>
+                                        <th>Midterm</th>
+                                        <th>Final</th>
+                                    </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
@@ -441,428 +444,299 @@
 <partial name="_studentPartial"/>
 @section Scripts
 {
-    <script>
-        const studentId = $("#studentId");
-        const txtStudentId = $("#txtStudentId");
-        const txtStudentName = $("#txtStudentName");
-        const txtStudentNameKhmer = $("#txtStudentNameKhmer");
+<script>
+    $(function () {
+        const page = $("#restudyMark");
+        const studentId = page.find("#studentId");
+        const studentModal = $("#StudentModal");
+        const searchTable = $("#tblSearchStudent");
+        const scoreTable = page.find("#tblStudentScore");
+        const histories = [
+            {
+                body: page.find("#tblExamScoreHistory tbody"),
+                action: "get-score-history",
+                label: "exam score history",
+                hasTerm: true
+            },
+            {
+                body: page.find("#tblReStudyScoreHistory tbody"),
+                action: "get-restudy-history",
+                label: "re-study score history",
+                hasTerm: false
+            }
+        ];
 
-        const tblStudentResult = $("#tblStudentResult");
-        const tblExamHistory = $("#tblExamHistory");
-        const tblRestudyHistory = $("#tblRestudyHistory");
+        let studentRequest;
+        let scoreRequest;
+        let scoreDataTable;
+        let historyRequestId = 0;
 
-        $(document).ready(function () {
-            $("#btnSearchStudent").on("click", function (e) {
-                e.preventDefault();
+        page.find("#btnSearchStudent").on("click", function () {
+            studentModal.modal("show");
 
-                $("#StudentModal").modal("show");
-
-                const tblSearchStudent = $("#tblSearchStudent");
-
-                if ($.fn.DataTable.isDataTable("#tblSearchStudent")) {
-                    tblSearchStudent.DataTable().clear().destroy();
-                }
-
-                tblSearchStudent.DataTable({
-                    processing: true,
-                    serverSide: true,
-                    paging: true,
-                    lengthChange: true,
-                    searching: true,
-                    ordering: true,
-                    info: true,
-                    responsive: true,
-                    autoWidth: true,
-                    scrollCollapse: true,
-
-                    ajax: {
-                        url: "/student/academic/student-list/all",
-                        type: "POST"
-                    },
-
-                    columns: [
-                        { data: "studentId" },
-                        { data: "studentName" },
-                        { data: "studentNameInKhmer" },
-                        { data: "sex" },
-                        {
-                            data: null,
-                            render: function (data, type, row) {
-                                if (row.status === "REGISTER") {
-                                    return `<span class="badge badge-warning">${row.status}</span>`;
-                                }
-
-                                if (row.status === "ACTIVE") {
-                                    return `<span class="badge badge-primary">${row.status}</span>`;
-                                }
-
-                                if (row.status === "QUIT") {
-                                    return `<span class="badge badge-danger">${row.status}</span>`;
-                                }
-
-                                return `<span class="badge badge-secondary">${row.status ?? ""}</span>`;
-                            }
-                        },
-                        {
-                            data: null,
-                            render: function () {
-                                return `
-                                    <button type="button"
-                                            onclick="OnSelectStudent(this)"
-                                            class="btn btn-success btn-xs">
-                                        Select
-                                    </button>
-                                `;
-                            }
-                        }
-                    ],
-
-                    initComplete: function () {
-                        MyApp.utils.dataTableDebounceSearch(
-                            "#tblSearchStudent",
-                            500
-                        );
-                    }
-                });
-            });
-
-            $("#btnPrintScore").on("click", function () {
-                printStudentScore();
-            });
-
-            $("#btnViewContract").on("click", function () {
-                viewStudentContract();
-            });
-        });
-
-        function OnSelectStudent(e) {
-            const row = $(e).closest("tr");
-
-            const selectedRow = $("#tblSearchStudent")
-                .DataTable()
-                .row(row)
-                .data();
-
-            if (!selectedRow) {
+            if ($.fn.DataTable.isDataTable(searchTable[0])) {
+                searchTable.DataTable().search("").ajax.reload();
                 return;
             }
 
-            getStudent(selectedRow.studentId);
-            getStudentScore(selectedRow.studentId);
-
-            clearHistoryTables();
-
-            $("#StudentModal").modal("hide");
-        }
-
-        function getStudent(student_id) {
-            $.ajax({
-                url: "/student/academic/student-id/" + student_id,
-                type: "GET",
-
-                data: {
-                    student_id: student_id
-                },
-
-                success: function (res) {
-                    const data = res.data;
-
-                    if (!data) {
-                        ShowToastInfo("Student not found.");
-                        return;
-                    }
-
-                    const student = data.student ?? {};
-
-                    studentId.val(
-                        student.studentId ?? student_id
-                    );
-
-                    txtStudentId.val(
-                        student.studentId ?? student_id
-                    );
-
-                    txtStudentName.val(
-                        student.studentName ?? ""
-                    );
-
-                    txtStudentNameKhmer.val(
-                        student.studentNameInKhmer ?? ""
-                    );
-                },
-
-                error: function (xhr) {
-                    console.error(xhr);
-
-                    ShowToastError(
-                        xhr.responseText ||
-                        "Error fetching student data."
-                    );
-                }
-            });
-        }
-
-        function getStudentScore(student_id) {
-            if ($.fn.DataTable.isDataTable("#tblStudentResult")) {
-                tblStudentResult.DataTable().clear().destroy();
-            }
-
-            tblStudentResult.find("tbody").empty();
-
-            tblStudentResult.DataTable({
+            searchTable.DataTable({
                 processing: true,
                 serverSide: true,
                 responsive: true,
-                autoWidth: false,
-
+                scrollCollapse: true,
                 ajax: {
-                    url: "/scores/get-student-score/" + student_id,
+                    url: "/student/academic/student-list/all",
                     type: "POST"
                 },
-
                 columns: [
+                    { data: "studentId", defaultContent: "" },
+                    { data: "studentName", defaultContent: "" },
+                    { data: "studentNameInKhmer", defaultContent: "" },
+                    { data: "sex", defaultContent: "" },
                     {
-                        data: "termNo"
-                    },
-                    {
-                        data: "courseFullName",
+                        data: null,
                         render: function (data, type, row) {
-                            return data ?? row.courseName ?? "";
-                        }
-                    },
-                    {
-                        data: "midTermScore",
-                        render: function (data) {
-                            return Number(data ?? 0).toFixed(2);
-                        }
-                    },
-                    {
-                        data: "finalScore",
-                        render: function (data) {
-                            return Number(data ?? 0).toFixed(2);
+                            const status = row.status ?? "";
+                            const badgeClass = {
+                                REGISTER: "badge-warning",
+                                ACTIVE: "badge-primary",
+                                QUIT: "badge-danger"
+                            }[status] ?? "badge-secondary";
+
+                            return $("<span>").addClass("badge " + badgeClass).text(status).prop("outerHTML");
                         }
                     },
                     {
                         data: null,
-                        render: function (data, type, row) {
-                            const midterm =
-                                Number(row.midTermScore ?? 0);
+                        orderable: false,
+                        searchable: false,
+                        defaultContent: '<button type="button" class="btn btn-success btn-xs select-study-student">Select</button>'
+                    }
+                ],
+                initComplete: function () {
+                    MyApp.utils.dataTableDebounceSearch("#tblSearchStudent", 500);
+                }
+            });
+        });
 
-                            const finalScore =
-                                Number(row.finalScore ?? 0);
+        searchTable.on("click", ".select-study-student", function () {
+            const row = getDataRow(this);
+            const selected = searchTable.DataTable().row(row).data();
+            const id = selected?.studentId;
+            if (!id) {
+                return;
+            }
 
-                            return (
-                                midterm + finalScore
-                            ).toFixed(2);
+            page.find(".soft-panel input[readonly]").val("");
+            studentId.val(id);
+            fillPersonalInfo(selected);
+            clearHistoryTables();
+            studentModal.modal("hide");
+
+            getStudent(id);
+            getStudentScore(id);
+        });
+
+        scoreTable.on("click", "tbody tr", function () {
+            const row = getDataRow(this);
+            const selected = scoreDataTable?.row(row).data();
+            const id = studentId.val();
+            const courseId = selected?.courseId;
+            if (!id || courseId == null || courseId === "") {
+                return;
+            }
+
+            scoreTable.find("tbody tr.highlight").removeClass("highlight");
+            row.addClass("highlight");
+
+            const requestId = ++historyRequestId;
+            for (const history of histories) {
+                loadHistory(history, id, courseId, requestId);
+            }
+        });
+
+        $("#btnPrintScore").on("click", function () {
+            openStudentReport("/report/student-score/print");
+        });
+
+        $("#btnViewContract").on("click", function () {
+            openStudentReport("/report/student-contract");
+        });
+
+        clearHistoryTables();
+
+        function getDataRow(element) {
+            const row = $(element).closest("tr");
+            return row.hasClass("child") ? row.prev("tr") : row;
+        }
+
+        function fillPersonalInfo(student) {
+            page.find("#studentName").val(student.studentName ?? "");
+            page.find("#studentNameInKhmer").val(student.studentNameInKhmer ?? "");
+            page.find("#sex").val(student.sex ?? "");
+            page.find("#phone").val(student.phone ?? "");
+            page.find("#status").val(student.status ?? "");
+            page.find("#dateOfBirth").val(student.dateOfBirth ? formatDate(student.dateOfBirth, "DD-MMM-YYYY") : "");
+        }
+
+        function getStudent(id) {
+            studentRequest?.abort();
+            studentRequest = $.ajax({
+                url: "/student/academic/student-id/" + encodeURIComponent(id),
+                type: "GET",
+                dataType: "json",
+                data: { student_id: id }
+            }).done(function (response) {
+                const details = response?.data ?? response;
+                if (!details?.student) {
+                    ShowToastInfo(response?.status?.message || "Student not found.");
+                    return;
+                }
+
+                const { student, degree, school, field, promotion, stage, term, group, groupRoom, registry } = details;
+                studentId.val(student.studentId ?? id);
+                fillPersonalInfo(student);
+                page.find("#degree").val(degree?.degreeName ?? degree?.degreeNameInKhmer ?? "");
+                page.find("#school").val(school?.schoolName ?? school?.schoolNameInKhmer ?? "");
+                page.find("#field").val(field?.fieldName ?? field?.fieldNameInKhmer ?? "");
+                page.find("#promotion").val(promotion?.promotionNo ?? registry?.promotionNo ?? "");
+                page.find("#stage").val(stage?.stageNo ?? registry?.stageNo ?? "");
+                page.find("#term").val(term?.termNo ?? registry?.termNo ?? "");
+                page.find("#group").val(group?.groupName ?? "");
+                page.find("#room").val(groupRoom?.roomName ?? "");
+                page.find("#study_time").val(group?.studyTime ?? registry?.studyTime ?? "");
+            }).fail(function (xhr, status) {
+                if (status !== "abort") {
+                    ShowToastError(xhr.responseJSON?.status?.message || "Unable to load student details.");
+                }
+            });
+        }
+
+        function getStudentScore(id) {
+            scoreRequest?.abort();
+            scoreDataTable?.destroy();
+            scoreTable.find("tbody").empty();
+
+            scoreDataTable = scoreTable.DataTable({
+                processing: true,
+                serverSide: true,
+                responsive: true,
+                autoWidth: false,
+                ajax: function (request, drawScores) {
+                    scoreRequest?.abort();
+                    scoreRequest = $.ajax({
+                        url: "/scores/get-student-score/" + encodeURIComponent(id),
+                        type: "POST",
+                        dataType: "json",
+                        data: request
+                    }).done(drawScores).fail(function (xhr, status) {
+                        if (status === "abort") {
+                            return;
                         }
+
+                        drawScores({ draw: request.draw, recordsTotal: 0, recordsFiltered: 0, data: [] });
+                        ShowToastError(xhr.responseJSON?.status?.message || "Unable to load student scores.");
+                    });
+
+                    return scoreRequest;
+                },
+                columns: [
+                    { data: "termNo", defaultContent: "" },
+                    {
+                        data: "courseFullName",
+                        render: function (value, type, row) {
+                            const name = value ?? row.courseName ?? "";
+                            return type === "display" ? $("<div>").text(name).html() : name;
+                        }
+                    },
+                    { data: "midTermScore", defaultContent: 0, render: formatScore },
+                    { data: "finalScore", defaultContent: 0, render: formatScore },
+                    {
+                        data: null,
+                        render: function (data, type, row) {
+                            return formatScore(Number(row.midTermScore ?? 0) + Number(row.finalScore ?? 0));
+                        }
+                    },
+                    {
+                        data: null,
+                        orderable: false,
+                        searchable: false,
+                        defaultContent: '<button type="button" class="btn btn-outline-success btn-xs">View</button>'
                     }
                 ]
             });
         }
 
-        tblStudentResult.on(
-            "click",
-            "tbody tr",
-            function (e) {
-                e.preventDefault();
+        function formatScore(score) {
+            return Number(score ?? 0).toFixed(2);
+        }
 
-                const selectedRow = tblStudentResult
-                    .DataTable()
-                    .row($(this))
-                    .data();
-
-                if (!selectedRow) {
+        function loadHistory(history, id, courseId, requestId) {
+            setHistoryMessage(history, "Loading " + history.label + "…");
+            $.ajax({
+                url: "/scores/" + history.action + "/" + encodeURIComponent(id) + "/" + encodeURIComponent(courseId),
+                type: "POST",
+                dataType: "json",
+                data: { isAll: true }
+            }).done(function (response) {
+                if (requestId !== historyRequestId) {
                     return;
                 }
 
-                tblStudentResult
-                    .find("tbody tr")
-                    .removeClass("highlight");
-
-                $(this).addClass("highlight");
-
-                GetScoreHistory(
-                    studentId.val(),
-                    selectedRow.courseId
-                );
-
-                GetReStudyHistory(
-                    studentId.val(),
-                    selectedRow.courseId
-                );
-            }
-        );
-
-        async function GetScoreHistory(
-            student_id,
-            course_id
-        ) {
-            try {
-                const response = await $.ajax({
-                    url:
-                        "/scores/get-score-history/"
-                        + student_id
-                        + "/"
-                        + course_id,
-
-                    method: "POST",
-
-                    data: {
-                        isAll: true
-                    }
-                });
-
-                tblExamHistory.find("tbody").empty();
-
-                if (response.status.code === "200") {
-                    response.data.forEach(function (item) {
-                        const midterm =
-                            Number(item.midTermScore ?? 0);
-
-                        const finalScore =
-                            Number(item.finalScore ?? 0);
-
-                        tblExamHistory.find("tbody").append(`
-                            <tr>
-                                <td>
-                                    ${item.courseFullName ?? item.courseId ?? ""}
-                                </td>
-                                <td>${midterm.toFixed(2)}</td>
-                                <td>${finalScore.toFixed(2)}</td>
-                                <td>
-                                    ${(midterm + finalScore).toFixed(2)}
-                                </td>
-                                <td>${item.termNo ?? ""}</td>
-                            </tr>
-                        `);
-                    });
-                } else {
-                    ShowToastInfo(
-                        response.status.message
-                    );
+                const status = response?.status;
+                if (status?.code != null && String(status.code) !== "200") {
+                    setHistoryMessage(history, status.message || "Unable to load " + history.label + ".");
+                    return;
                 }
-            } catch (err) {
-                console.error(
-                    err?.responseText ?? err
-                );
 
-                ShowToastError(
-                    err?.responseText ||
-                    "Unable to load exam history."
-                );
-            }
-        }
-
-        async function GetReStudyHistory(
-            student_id,
-            course_id
-        ) {
-            try {
-                const response = await $.ajax({
-                    url:
-                        "/scores/get-restudy-history/"
-                        + student_id
-                        + "/"
-                        + course_id,
-
-                    method: "POST",
-
-                    data: {
-                        isAll: true
-                    }
-                });
-
-                tblRestudyHistory.find("tbody").empty();
-
-                if (response.status.code === "200") {
-                    response.data.forEach(function (item) {
-                        const midterm =
-                            Number(item.midTermScore ?? 0);
-
-                        const finalScore =
-                            Number(item.finalScore ?? 0);
-
-                        tblRestudyHistory.find("tbody").append(`
-                            <tr>
-                                <td>${item.termNo ?? ""}</td>
-                                <td>
-                                    ${item.courseFullName ?? item.courseId ?? ""}
-                                </td>
-                                <td>${midterm.toFixed(2)}</td>
-                                <td>${finalScore.toFixed(2)}</td>
-                                <td>
-                                    ${(midterm + finalScore).toFixed(2)}
-                                </td>
-                            </tr>
-                        `);
-                    });
-                } else {
-                    ShowToastInfo(
-                        response.status.message
-                    );
+                const items = response?.data;
+                if (!Array.isArray(items) || items.length === 0) {
+                    setHistoryMessage(history, "No " + history.label + " found.");
+                    return;
                 }
-            } catch (err) {
-                console.error(
-                    err?.responseText ?? err
-                );
 
-                ShowToastError(
-                    err?.responseText ||
-                    "Unable to load restudy history."
-                );
-            }
+                history.body.empty();
+                for (const item of items) {
+                    const row = $("<tr>");
+                    $("<td>").text(item.id ?? item.scoreId ?? item.courseId ?? "").appendTo(row);
+                    if (history.hasTerm) {
+                        $("<td>").text(item.termNo ?? "").appendTo(row);
+                    }
+                    $("<td>").text(formatScore(item.midTermScore)).appendTo(row);
+                    $("<td>").text(formatScore(item.finalScore)).appendTo(row);
+                    row.appendTo(history.body);
+                }
+            }).fail(function (xhr) {
+                if (requestId === historyRequestId) {
+                    setHistoryMessage(history, xhr.responseJSON?.status?.message || "Unable to load " + history.label + ".");
+                }
+            });
         }
 
         function clearHistoryTables() {
-            tblExamHistory.find("tbody").html(`
-                <tr>
-                    <td colspan="5"
-                        class="empty-message">
-                        Select a course to view exam history.
-                    </td>
-                </tr>
-            `);
-
-            tblRestudyHistory.find("tbody").html(`
-                <tr>
-                    <td colspan="5"
-                        class="empty-message">
-                        Select a course to view restudy history.
-                    </td>
-                </tr>
-            `);
+            historyRequestId++;
+            for (const history of histories) {
+                setHistoryMessage(history, "Select a course to view " + history.label + ".");
+            }
         }
 
-        function printStudentScore() {
-            if (!studentId.val()) {
-                ShowToastInfo(
-                    "Please select a student."
-                );
+        function setHistoryMessage(history, message) {
+            const cell = $("<td>", {
+                colspan: history.hasTerm ? 4 : 3,
+                class: "text-center text-muted"
+            }).text(message);
+            history.body.empty().append($("<tr>").append(cell));
+        }
 
+        function openStudentReport(path) {
+            const id = studentId.val();
+            if (!id) {
+                ShowToastInfo("Please select a student.");
                 return;
             }
 
-            window.open(
-                "/report/student-score/print?studentId="
-                + studentId.val(),
-                "_blank"
-            );
+            window.open(path + "?studentId=" + encodeURIComponent(id), "_blank");
         }
-
-        function viewStudentContract() {
-            if (!studentId.val()) {
-                ShowToastInfo(
-                    "Please select a student."
-                );
-
-                return;
-            }
-
-            window.open(
-                "/report/student-contract?studentId="
-                + studentId.val(),
-                "_blank"
-            );
-        }
-    </script>
+    });
+</script>
 }

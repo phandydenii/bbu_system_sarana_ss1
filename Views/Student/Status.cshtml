@@ -1,9 +1,19 @@
 @using System.Text.Json
 @{
+    ViewData["Title"] = "Student Management";
     ViewData["OpenMenu"] = "AcademicTask";
-    ViewData["Action"] = "ManageStudent"; 
+    ViewData["Action"] = "ManageStudent";
+    ViewData["HideHeader"] = true;
     ViewContext.RouteData.Values["action"] = "Student";
-} 
+}
+
+<div class="d-flex justify-content-between align-items-center pt-3 mb-3">
+    <div>
+        <h1 class="h3 m-0 font-weight-bold text-dark">Student Management</h1>
+        <small class="text-muted">Search for students by ID or name and open their profiles</small>
+    </div>
+</div>
+
 <div class="row">
     <div class="col-12">
         <div class="card">
@@ -32,7 +42,8 @@
     </div>
 </div>
 <script src="~/AdminLTE/plugins/jquery/jquery.min.js"></script>
-<partial name="_Details"/>
+<partial name="_Details" />
+
 @section Scripts
 {
     <script src="~/js/Components.js"></script>
@@ -107,9 +118,9 @@
                         data: null,
                         orderable: false,
                         searchable: false,
-                        className: "text-center", 
+                        className: "text-center",
                         render: function (data, type, row) {
-                            const studId = String(row.studentId).replace(/'/g, "\\'"); 
+                            const studId = String(row.studentId).replace(/'/g, "\\'");
                             return `
                                 <button type="button"
                                         class="btn btn-warning btn-sm"
@@ -120,17 +131,17 @@
                         }
                     }
                 ],
-                initComplete: function (){
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent",500);
+                initComplete: function () {
+                    MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
                 }
             });
         }
 
-        function OnView(id) { 
-            $("#txtStudentId").val(id); 
-            LoadStudentDetail(id); 
-            setStudentFullscreen(true); 
-            $("#studentDetailModal").modal("show"); 
+        function OnView(id) {
+            $("#txtStudentId").val(id);
+            LoadStudentDetail(id);
+            setStudentFullscreen(true);
+            $("#studentDetailModal").modal("show");
             if ($.fn.select2) {
                 $("#studentDetailModal .select2").select2({
                     dropdownParent: $("#studentDetailModal")
@@ -140,7 +151,7 @@
 
         function setStudentFullscreen(isFullscreen) {
             const modal = $("#studentDetailModal");
-            const icon = $("#studentFullscreenIcon"); 
+            const icon = $("#studentFullscreenIcon");
             if (isFullscreen) {
                 modal.addClass("fullscreen-modal");
                 icon.removeClass("fa-expand").addClass("fa-compress");
@@ -149,7 +160,7 @@
                 modal.removeClass("fullscreen-modal");
                 icon.removeClass("fa-compress").addClass("fa-expand");
                 $("#btnToggleStudentFullscreen").attr("title", "Fullscreen");
-            } 
+            }
             setTimeout(function () {
                 adjustOnlyStudentModalTables();
             }, 200);
@@ -164,5 +175,4 @@
         }
     </script>
     <script src="~/function/AcademicStudentDetail.js"></script>
-    
 }
