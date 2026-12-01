@@ -26,8 +26,10 @@ public class StudentController(ICampusDbContext campusDbContext, IMapper mapper,
     }
 
     [Route("status/{status}")]
-    public ActionResult Status(string status)
+    public async Task<IActionResult> Status(string status)
     {
+        var db = campusDbContext.DbContext(_campus); 
+        ViewBag.TotalSchools = await db.TblStudent.CountAsync(); 
         ViewData["status"] = status;
         ViewData["StudentStatusBadgeClasses"] = StudentStatusConstant.BadgeClasses;
         ViewData["StudentStatusDefaultBadgeClass"] = StudentStatusConstant.DefaultBadgeClass;
