@@ -43,10 +43,38 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
             var db = campusDbContext.DbContext(_campus);
             if (bookingDto.BookingId == 0)
             {
-                var booking = mapper.Map<BookingTblDto, Booking>(bookingDto);
-                await db.TblBooking.AddAsync(booking);
-                await db.SaveChangesAsync();
-                return new ServerResponse().Success(booking, "Booking created successfully!");
+                var cancellationToken = HttpContext.RequestAborted;
+                var strategy = db.Database.CreateExecutionStrategy();
+                return await strategy.ExecuteAsync<IActionResult>(async () =>
+                {
+                    var commitAttempted = false;
+                    try
+                    {
+                        await using var transaction = await db.Database.BeginTransactionAsync(
+                            IsolationLevel.Serializable, cancellationToken);
+
+                        var booking = mapper.Map<BookingTblDto, Booking>(bookingDto);
+                        booking.ReturnAlready = booking.ReturnAlready == true;
+                        if (!await AssignBookingNumberAsync(db, booking, cancellationToken))
+                            return new ServerResponse().BadRequest("This booking number is already in use for the booking year.");
+
+                        db.TblBooking.Add(booking);
+                        await db.SaveChangesAsync(cancellationToken);
+
+                        commitAttempted = true;
+                        await transaction.CommitAsync(cancellationToken);
+                        return new ServerResponse().Success(booking,
+                            $"Booking {booking.YearNumber}-{booking.BookingNo} created successfully.");
+                    }
+                    catch (Exception) when (commitAttempted)
+                    {
+                        return BookingSaveNotConfirmed();
+                    }
+                    catch (Exception e)
+                    {
+                        return new ServerResponse().ErrorInternal(e);
+                    }
+                });
             }
 
             var oldBooking = await db.TblBooking
@@ -95,9 +123,11 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
         public int? ClothId { get; set; }
         public decimal? Qty { get; set; }
         public decimal? Price { get; set; }
+        public decimal? DiscountPercent { get; set; }
     }
 
     [HttpPost("save-booking-with-items")]
+    [HttpPost("save-booking-with-discounts")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveBookingWithItems(
         [FromBody] BookingWithItemsRequest? request, CancellationToken cancellationToken)
@@ -128,6 +158,10 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
         {
             return new ServerResponse().BadRequest("Each item needs a positive quantity and a non-negative USD price, with at most three decimal places.");
         }
+
+        if (items.Any(x => x.DiscountPercent.GetValueOrDefault() != 0m) ||
+            originalItems.Any(x => x.DiscountPercent.GetValueOrDefault() != 0m))
+            return new ServerResponse().BadRequest("Enter zero for per-item discounts on clothing bookings.");
 
         var keptIds = items.Where(x => x.BookingDetailId > 0).Select(x => x.BookingDetailId).ToList();
         var originalIds = originalItems.Select(x => x.BookingDetailId).ToHashSet();
@@ -173,7 +207,7 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
                     var storedItems = new Dictionary<int, BookingDetail>();
                     if (isNew)
                     {
-                        booking = new Booking();
+                        booking = new Booking { ReturnAlready = false };
                     }
                     else
                     {
@@ -255,7 +289,14 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
                             SetBookingValue(entry, nameof(BookingTblDto.GroupId), groupId);
                         if (header.TermNo is int termNo)
                             SetBookingValue(entry, nameof(BookingTblDto.TermNo), termNo);
+                    }
 
+                    var assignNumber = isNew || booking.BookingNo is not > 0;
+                    if (assignNumber && !await AssignBookingNumberAsync(db, booking, cancellationToken))
+                        return new ServerResponse().BadRequest("This booking number is already in use for the booking year.");
+
+                    if (isNew)
+                    {
                         db.TblBooking.Add(booking);
                         await db.SaveChangesAsync(cancellationToken);
                     }
@@ -289,16 +330,21 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
                     await transaction.CommitAsync(cancellationToken);
 
                     return new ServerResponse().Success(
-                        new { bookingId = savedBookingId, itemCount = items.Count },
-                        isNew ? "Booking and clothing items saved successfully." : "Booking and clothing items updated successfully.");
+                        new
+                        {
+                            bookingId = savedBookingId,
+                            itemCount = items.Count,
+                            bookingNo = booking.BookingNo,
+                            yearNumber = booking.YearNumber
+                        },
+                        assignNumber
+                            ? $"Booking {booking.YearNumber}-{booking.BookingNo} saved successfully."
+                            : "Booking and clothing items updated successfully.");
                 }
                 catch (Exception) when (commitAttempted)
                 {
                     // A lost acknowledgement during commit is not safe to replay.
-                    return StatusCode(500, new
-                    {
-                        status = new { code = "500", message = "The save result could not be confirmed. Search for the booking before retrying." }
-                    });
+                    return BookingSaveNotConfirmed();
                 }
                 catch (Exception e)
                 {
@@ -312,6 +358,59 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
             return new ServerResponse().ErrorInternal(e);
         }
     }
+
+    private IActionResult BookingSaveNotConfirmed()
+    {
+        return StatusCode(500, new
+        {
+            status = new { code = "500", message = "The save result could not be confirmed. Search for the booking before retrying." }
+        });
+    }
+
+    private static async Task<bool> AssignBookingNumberAsync(
+        DbContext db, Booking booking, CancellationToken cancellationToken)
+    {
+        var year = int.TryParse(Convert.ToString(booking.YearNumber, CultureInfo.InvariantCulture),
+                       NumberStyles.Integer, CultureInfo.InvariantCulture, out var suppliedYear) && suppliedYear > 0
+            ? suppliedYear
+            : GetBookingYear(booking.BookingDate);
+        var entry = db.Entry(booking);
+        SetBookingValue(entry, nameof(Booking.YearNumber), year);
+
+        // Hold one lock per booking year in this campus database until the save commits.
+        var lockName = "BookingClothes:number:" + year.ToString(CultureInfo.InvariantCulture);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @lockResult int;
+            EXEC @lockResult = sys.sp_getapplock
+                @Resource = {lockName},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 10000;
+            IF @lockResult < 0
+                THROW 50000, 'Could not reserve a booking number. Please try saving again.', 1;
+            """, cancellationToken);
+
+        var yearNumber = booking.YearNumber;
+        var bookingsForYear = db.Set<Booking>().Where(existing => existing.YearNumber == yearNumber);
+        var suppliedNumber = booking.BookingNo;
+        if (suppliedNumber is > 0)
+            return !await bookingsForYear.AnyAsync(existing => existing.BookingNo == suppliedNumber, cancellationToken);
+
+        var lastNumber = await bookingsForYear.MaxAsync(existing => (int?)existing.BookingNo, cancellationToken);
+        var nextNumber = checked(Math.Max(lastNumber.GetValueOrDefault(), 0) + 1);
+        SetBookingValue(entry, nameof(Booking.BookingNo), nextNumber);
+        return true;
+    }
+
+    private static int GetBookingYear(object? bookingDate) => bookingDate switch
+    {
+        DateTime date => date.Year,
+        DateOnly date => date.Year,
+        DateTimeOffset date => date.Year,
+        string date when DateTime.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+            => parsedDate.Year,
+        _ => DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Year
+    };
 
     private static void SetBookingValue(EntityEntry<Booking> entry, string name, object? value)
     {
@@ -356,6 +455,31 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
             if (booking == null)
                 return new ServerResponse().NotFound("Booking not found!");
 
+            var studentId = booking.StudentId?.Trim();
+            string? alternateStudentId = null;
+            if (!string.IsNullOrEmpty(studentId) && !string.IsNullOrEmpty(_campus))
+            {
+                // Some older records store the same student ID without the campus prefix.
+                var hasCampusPrefix = studentId.StartsWith(_campus, StringComparison.OrdinalIgnoreCase);
+                var numericId = hasCampusPrefix ? studentId[_campus.Length..] : studentId;
+                if (numericId.Length > 0 && numericId.All(char.IsAsciiDigit))
+                    alternateStudentId = hasCampusPrefix ? numericId : _campus.ToUpperInvariant() + numericId;
+            }
+
+            var student = string.IsNullOrEmpty(studentId)
+                ? null
+                : await db.TblStudent
+                    .Where(x => x.StudentId == studentId ||
+                                (alternateStudentId != null && x.StudentId == alternateStudentId))
+                    .OrderByDescending(x => x.StudentId == studentId)
+                    .Select(x => new
+                    {
+                        x.StudentId,
+                        x.StudentName,
+                        x.StudentNameInKhmer
+                    })
+                    .FirstOrDefaultAsync();
+
             var item = await (
                 from detail in db.TblBookingDetail
                 join bookingItem in db.TblBookingItem
@@ -371,15 +495,66 @@ public class BookingClothesController(ICampusDbContext campusDbContext, IMapper 
                     ItemNameKhmer = bookingItem == null ? null : bookingItem.ItemNameKhmer,
                     Type = bookingItem == null ? default : bookingItem.Type,
                     detail.Qty,
-                    detail.Price
+                    detail.Price,
+                    DiscountPercent = 0m
                 }
             ).ToListAsync();
-            var data = new { booking, item, editorHeaderSaveSupported = true, editorItemSaveSupported = true };
+            var data = new
+            {
+                booking,
+                student,
+                item,
+                editorHeaderSaveSupported = true,
+                editorItemSaveSupported = true,
+                editorItemDiscountSupported = false
+            };
             return new ServerResponse().Success(data, "Booking details bind successfully!");
         }
         catch (Exception e)
         {
             return new ServerResponse().ErrorInternal(e);
+        }
+    }
+
+    [HttpPost("mark-returned")]
+    [HttpPost("mark-returned/{bookingId:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkBookingReturned(int bookingId, CancellationToken cancellationToken)
+    {
+        var response = new ServerResponse();
+        if (bookingId <= 0)
+            return response.BadRequest("Invalid booking ID.");
+
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var booking = await db.TblBooking.AsTracking()
+                .FirstOrDefaultAsync(x => x.BookingId == bookingId, cancellationToken);
+
+            if (booking == null)
+                return response.NotFound("Booking not found.");
+
+            if (booking.ReturnAlready == false)
+            {
+                db.Entry(booking).Property(x => x.ReturnAlready).CurrentValue = true;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            if (booking.ReturnAlready != true)
+                return response.BadRequest("This booking has no recorded return status.");
+
+            return response.Success(new { bookingId, returnAlready = true }, "Booking marked as returned.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new
+            {
+                status = new { code = "409", message = "The booking changed. Refresh the booking list and check its status." }
+            });
+        }
+        catch (Exception e)
+        {
+            return response.ErrorInternal(e);
         }
     }
 

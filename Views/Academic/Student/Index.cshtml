@@ -55,6 +55,16 @@ ViewData["HideHeader"] = true;
         <div class="card-body bg-light py-3">
             <form id="frmStudentFilters">
                 <div class="row align-items-end">
+                    <div class="col-md-4 col-sm-12 mb-2 mb-md-0">
+                        <label for="studentNameSearch" class="text-secondary small font-weight-bold">
+                            Student Name
+                        </label>
+                        <input type="search"
+                               id="studentNameSearch"
+                               class="form-control"
+                               placeholder="Search by student name"
+                               autocomplete="off" />
+                    </div>
                     <div class="col-md-2 col-sm-6 mb-2 mb-md-0">
                         <label for="studentFromDate" class="text-secondary small font-weight-bold">
                             From Date
@@ -136,20 +146,15 @@ ViewData["HideHeader"] = true;
 <script>
     $(document).ready(function () {
         const tblStudent = $("#tblStudent");
+        const studentNameSearch = $("#studentNameSearch").val("");
         const studentDetailsUrl = '@Url.Content("~/student/details")';
         const studentApiPrefix = '@Url.Content("~/api/mis/")';
         const appliedDates = { fromDate: "", toDate: "" };
 
-        // This is the existing name-search endpoint from the supplied page.
-        // Use your real all-students endpoint here if the page must list everyone.
-        const existingStudentName = "phan dy";
-
-        const selectedCampus = typeof campus === "function" ? campus() : "";
-
-        if (!selectedCampus) {
-            showStudentError("The current campus is unavailable. Please select a campus and reload.");
-            return;
-        }
+        const searchPrompt = "Enter a student name to see records.";
+        let emptyMessage = searchPrompt;
+        let activeRequest = null;
+        let searchTimer;
 
         const renderText = $.fn.dataTable.render.text();
 
@@ -166,29 +171,12 @@ ViewData["HideHeader"] = true;
             lengthChange: true,
             autoWidth: false,
             pageLength: 10,
-            searching: true,
-            ajax: {
-                url: `${studentApiPrefix}${encodeURIComponent(selectedCampus)}/students/name/${encodeURIComponent(existingStudentName)}`,
-                type: "GET",
-                data: function (request) {
-                    // The API must implement these optional parameters using
-                    // the intended database date field. This view does not
-                    // assume the filter means date of birth or registration date.
-                    request.fromDate = appliedDates.fromDate;
-                    request.toDate = appliedDates.toDate;
-                },
-                dataSrc: function (response) {
-                    if (Array.isArray(response?.data)) return response.data;
-
-                    showStudentError("The student API did not return the expected data list.");
-                    return [];
-                },
-                error: function (xhr) {
-                    console.error("Student list request failed:", xhr.status, xhr.responseText);
-                    showStudentError(
-                        xhr.responseJSON?.status?.message || "Unable to load student records."
-                    );
-                }
+            searching: false,
+            stateSave: false,
+            language: { emptyTable: searchPrompt },
+            ajax: loadStudentRows,
+            drawCallback: function () {
+                $(this.api().table().body()).find("td.dataTables_empty, td.dt-empty").text(emptyMessage);
             },
             columns: [
                 { data: "student_id", defaultContent: "", render: renderText },
@@ -242,12 +230,16 @@ ViewData["HideHeader"] = true;
                                     </button>`;
                     }
                 }
-            ],
-            initComplete: function () {
-                if (typeof MyApp !== "undefined" &&
-                    typeof MyApp.utils?.dataTableDebounceSearch === "function") {
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
-                }
+            ]
+        });
+
+        studentNameSearch.on("input.studentFilters", function () {
+            clearTimeout(searchTimer);
+            cancelStudentRequest();
+            if (this.value.trim()) {
+                searchTimer = setTimeout(reloadStudents, 500);
+            } else {
+                reloadStudents();
             }
         });
 
@@ -263,16 +255,76 @@ ViewData["HideHeader"] = true;
 
             appliedDates.fromDate = fromDate;
             appliedDates.toDate = toDate;
-            studentTable.ajax.reload(null, true);
+            reloadStudents();
         });
 
         $("#btnResetStudentFilters").on("click.studentFilters", function () {
             $("#studentFromDate, #studentToDate").val("");
             appliedDates.fromDate = "";
             appliedDates.toDate = "";
-            // Reset dates only; keep the native DataTables search text.
-            studentTable.ajax.reload(null, true);
+            reloadStudents();
         });
+
+        function reloadStudents() {
+            clearTimeout(searchTimer);
+            studentTable.ajax.reload(null, true);
+        }
+
+        function cancelStudentRequest() {
+            const previousRequest = activeRequest;
+            activeRequest = null;
+            previousRequest?.abort();
+        }
+
+        function loadStudentRows(_request, complete) {
+            cancelStudentRequest();
+            const name = studentNameSearch.val().trim();
+            if (!name) {
+                emptyMessage = searchPrompt;
+                complete({ data: [] });
+                return;
+            }
+
+            const selectedCampus = typeof campus === "function" ? campus() : "";
+            if (!selectedCampus) {
+                finishWithError("The current campus is unavailable. Please select a campus and reload.");
+                return;
+            }
+
+            const pending = $.ajax({
+                url: studentApiPrefix + encodeURIComponent(selectedCampus) + "/students/name/" + encodeURIComponent(name),
+                type: "GET",
+                dataType: "json",
+                data: { ...appliedDates }
+            });
+            activeRequest = pending;
+
+            return pending.done(function (response) {
+                if (activeRequest !== pending) return;
+
+                if (!Array.isArray(response?.data)) {
+                    finishWithError("The student API did not return the expected data list.");
+                    return;
+                }
+
+                emptyMessage = "No students match your search.";
+                complete(response);
+            }).fail(function (xhr, status) {
+                if (activeRequest !== pending || status === "abort") return;
+
+                finishWithError(xhr.responseJSON?.status?.message || "Unable to load student records.");
+            }).always(function () {
+                if (activeRequest === pending) {
+                    activeRequest = null;
+                }
+            });
+
+            function finishWithError(message) {
+                emptyMessage = "Unable to load student records.";
+                complete({ data: [] });
+                showStudentError(message);
+            }
+        }
 
         function showStudentError(message) {
             if (typeof ShowToastError === "function") {

@@ -1,6 +1,6 @@
 @using BBU_SYSTEM.DTOs
 @{
-    var booking = new BookingTblDto();
+var booking = new BookingTblDto();
 }
 
 <style>
@@ -15,6 +15,11 @@
         max-height: calc(100dvh - 2rem);
         border: 1px solid #dee2e6;
         border-radius: .3rem;
+    }
+
+    /*noinspection CssUnusedSymbol*/
+    #BookingClothesModal.fullscreen-modal {
+        padding: 0 !important;
     }
 
     /*noinspection CssUnusedSymbol*/
@@ -140,6 +145,11 @@
     #BookingClothesModal .booking-details-bottom .form-control,
     #BookingClothesModal .booking-details-bottom .input-group-text {
         border-color: #ced4da;
+    }
+
+    #BookingClothesModal #bookingStudentName {
+        background-color: #e9ecef;
+        border-radius: .2rem;
     }
 
     /*noinspection CssUnusedSymbol*/
@@ -446,7 +456,7 @@
                 <h4 class="modal-title" id="bookingModalTitle">Booking Details</h4>
                 <div class="booking-header-actions">
                     <button type="button" id="btnTogglePaymentFullscreen" class="btn btn-light btn-sm"
-                            title="Fullscreen" aria-label="Toggle full screen">
+                            title="Fullscreen" aria-label="Toggle full screen" aria-pressed="false">
                         <i id="paymentFullscreenIcon" class="fas fa-expand" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="btn btn-light btn-sm" data-dismiss="modal"
@@ -479,6 +489,10 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="booking-context-row">
+                                <label for="bookingStudentName">Student Name</label>
+                                <input type="text" id="bookingStudentName" class="form-control form-control-sm" readonly />
+                            </div>
                         </div>
 
                         <div class="booking-context-fields booking-date-fields">
@@ -488,7 +502,8 @@
                             </div>
                             <div class="booking-context-row">
                                 <label for="booking_BookingDate">Booking Date</label>
-                                <input type="text" class="form-control form-control-sm" asp-for="@booking.BookingDate" />
+                                <input type="date" class="form-control form-control-sm"
+                                       asp-for="@booking.BookingDate" asp-format="{0:yyyy-MM-dd}" />
                             </div>
                             <div class="booking-context-row">
                                 <div class="custom-control custom-switch">

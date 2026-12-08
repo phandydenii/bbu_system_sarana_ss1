@@ -6,6 +6,19 @@
 }
 
 <style>
+    #courseManagementPage #tblCourse {
+        min-width: 1108px;
+        table-layout: fixed;
+    }
+
+    #courseManagementPage #tblCourse .course-cell-text {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     #courseManagementPage .course-actions {
         display: inline-flex;
         gap: .375rem;
@@ -74,14 +87,14 @@
                        style="width:100%;">
                     <thead class="thead-light">
                         <tr>
-                            <th>Course ID</th>
+                            <th style="width: 4rem;">ID</th>
                             <th>Full Name</th>
-                            <th>Full Name (Khmer)</th>
+                            <th style="width: 11.5rem;">Full Name (Khmer)</th>
                             <th>Short Name</th>
-                            <th>Short Name (Khmer)</th>
-                            <th>Credit</th>
-                            <th>Hours</th>
-                            <th class="text-center" style="width: 180px;">Action</th>
+                            <th style="width: 12.5rem;">Short Name (Khmer)</th>
+                            <th class="text-center" style="width: 5.5rem;">Credit</th>
+                            <th class="text-center" style="width: 5.5rem;">Hours</th>
+                            <th class="text-center" style="width: 172px;">Action</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -133,7 +146,6 @@
 
             if ($.fn.DataTable.isDataTable("#tblCourse")) {
                 tblCourse.DataTable().clear().destroy();
-                tblCourse.empty();
             }
 
             courseTable = tblCourse.DataTable({
@@ -143,7 +155,8 @@
                 ordering: true,
                 info: true,
 
-                responsive: true,
+                responsive: false,
+                autoWidth: false,
 
                 processing: true,
                 serverSide: true,
@@ -157,19 +170,37 @@
                     }
                 },
 
+                columnDefs: [
+                    {
+                        targets: [0, 1, 2, 3, 4, 5, 6],
+                        defaultContent: "",
+                        render: function (value, type) {
+                            if (type !== "display") {
+                                return value;
+                            }
+
+                            const text = String(value ?? "");
+                            return $("<span>", {
+                                class: "course-cell-text",
+                                text,
+                                title: text
+                            })[0].outerHTML;
+                        }
+                    }
+                ],
+
                 columns: [
-                    { data: "courseId" },
+                    { data: "courseId", width: "4rem" },
                     { data: "courseFullName" },
-                    { data: "courseFullNameInKhmer" },
+                    { data: "courseFullNameInKhmer", width: "11.5rem" },
                     { data: "courseShortName" },
-                    { data: "courseShortNameInKhmer" },
-                    { data: "credit" },
-                    { data: "numberOfHours" },
+                    { data: "courseShortNameInKhmer", width: "12.5rem" },
+                    { data: "credit", className: "text-center" },
+                    { data: "numberOfHours", className: "text-center" },
                     {
                         title: "Action",
                         data: null,
-                        width: "180px",
-                        responsivePriority: 1,
+                        width: "172px",
                         className: "dt-action text-center",
                         orderable: false,
                         searchable: false,

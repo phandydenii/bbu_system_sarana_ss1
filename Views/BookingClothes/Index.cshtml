@@ -109,8 +109,13 @@ ViewData["HideHeader"] = true;
         font-variant-numeric: tabular-nums;
     }
 
+    #bookingClothesPage #tblBooking .booking-return-button {
+        min-width: 6.5rem;
+    }
+
     /*noinspection CssUnusedSymbol*/
-    #bookingClothesPage .btnEditBooking[aria-busy="true"] {
+    #bookingClothesPage .btnEditBooking[aria-busy="true"],
+    #bookingClothesPage .btnReturnBooking[aria-busy="true"] {
         cursor: progress;
     }
 
@@ -382,7 +387,7 @@ ViewData["HideHeader"] = true;
                     <th scope="col" class="booking-money">Pay (USD)</th>
                     <th scope="col" class="booking-money">Pay (KHR)</th>
                     <th scope="col">Status</th>
-                    <th scope="col" class="text-center" style="width: 100px;">Action</th>
+                    <th scope="col" class="text-center" style="width: 180px;">Action</th>
                 </tr>
                 </thead>
                 <tbody></tbody>
@@ -453,8 +458,11 @@ ViewData["HideHeader"] = true;
 </div>
 
 <script src="~/AdminLTE/plugins/jquery/jquery.min.js"></script>
-<div id="bookingSaveToken" hidden>@Html.AntiForgeryToken()</div>
-<partial name="_BookingClothesModal"/>
+<div id="bookingSaveToken"
+     data-return-url="@Url.Action("MarkBookingReturned", "BookingClothes", new { area = "" })" hidden>
+    @Html.AntiForgeryToken()
+</div>
+<partial name="~/Views/BookingClothes/_BookingClothesModal.cshtml" />
 <partial name="_ItemModal"/>
 <partial name="_StudentModal"/>
 
@@ -510,7 +518,7 @@ ViewData["HideHeader"] = true;
      *   fieldId?: BookingAmount,
      *   termNo?: BookingAmount,
      *   groupId?: BookingAmount,
-     *   returnAlready?: boolean
+     *   returnAlready?: boolean|null
      * } & BookingStudent} BookingRecord
      */
 
@@ -590,6 +598,7 @@ ViewData["HideHeader"] = true;
     const btnSearchStudent = $("#btnSearchStudent");
     const tblSearchStudent = $("#tblSearchStudent");
     const bookingStudentField = BookingClothesModal.find("#booking_StudentId");
+    const bookingStudentNameField = BookingClothesModal.find("#bookingStudentName");
     /** @@type {BookingCatalogItem[]} */
     let selectedItems = [];
     /** @@type {(BookingLine|null)[]} */
@@ -634,7 +643,7 @@ ViewData["HideHeader"] = true;
     let appliedBookingDates = { preset: "all", from: "", to: "" };
     let bookingListRequest = null;
     let bookingCountUnavailable = false;
-    const bookingSearchPrompt = "Search above or filter by booking date to see bookings.";
+    const bookingSearchPrompt = "Search by student ID or apply a date filter to see bookings.";
     const bookingNoMatches = "No matching bookings. Try a different search or date range.";
     let bookingEmptyMessage = bookingSearchPrompt;
 
@@ -660,6 +669,23 @@ ViewData["HideHeader"] = true;
         updateBookingDateFilterSummary();
         fetchBooking();
     });
+
+    /**
+     * @@param {BookingKey} bookingId
+     * @@param {boolean|null|undefined} returnAlready
+     */
+    function renderBookingReturnButton(bookingId, returnAlready) {
+        if (returnAlready !== false) {
+            return `<button type="button" class="btn btn-secondary btn-sm text-nowrap booking-return-button" disabled>
+                        <i class="fas fa-check mr-1" aria-hidden="true"></i>Returned
+                    </button>`;
+        }
+
+        return `<button type="button" class="btn btn-success btn-sm text-nowrap booking-return-button btnReturnBooking"
+                        aria-haspopup="dialog" data-id="${escapeBookingHtml(bookingId)}">
+                    <i class="fas fa-undo-alt mr-1" aria-hidden="true"></i>Return
+                </button>`;
+    }
 
     function fetchBooking() {
         if ($.fn.DataTable.isDataTable(bookingTableSelector)) {
@@ -712,23 +738,25 @@ ViewData["HideHeader"] = true;
                 {
                     data: null,
                     className: "text-center",
+                    orderable: false,
+                    searchable: false,
                     /** @@param {BookingRecord} row */
                     render: function (row) {
                         return `
-                            <button type="button"
-                                    class="btn btn-warning btn-sm btnEditBooking"
-                                    aria-haspopup="dialog"
-                                    aria-controls="BookingClothesModal"
-                                    data-id="${escapeBookingHtml(row.bookingId)}">
-                                <i class="fas fa-pen mr-1" aria-hidden="true"></i>Edit
-                            </button>
-                        `;
+                            <div class="d-inline-flex flex-wrap justify-content-center" style="gap: .25rem;">
+                                <button type="button" class="btn btn-warning btn-sm btnEditBooking"
+                                        aria-haspopup="dialog" aria-controls="BookingClothesModal"
+                                        data-id="${escapeBookingHtml(row.bookingId)}">
+                                    <i class="fas fa-pen mr-1" aria-hidden="true"></i>Edit
+                                </button>
+                                ${renderBookingReturnButton(row.bookingId, row.returnAlready)}
+                            </div>`;
                     }
                 }
             ],
             language: {
                 processing: "Loading...",
-                searchPlaceholder: "Search bookings",
+                searchPlaceholder: "Search student ID",
                 info: "Showing _START_ to _END_ of _TOTAL_ entries",
                 infoEmpty: "Showing 0 to 0 of _MAX_ entries",
                 infoFiltered: "",
@@ -737,6 +765,7 @@ ViewData["HideHeader"] = true;
                 zeroRecords: bookingNoMatches
             },
             infoCallback: function (_settings, _start, _end, _max, _total, text) {
+                if (bookingEmptyMessage === bookingSearchPrompt) return "";
                 return bookingCountUnavailable ? "Total entries unavailable" : text;
             },
             initComplete: function () {
@@ -774,18 +803,21 @@ ViewData["HideHeader"] = true;
 
         const search = String(request.search?.value ?? "").trim();
         const { from, to } = appliedBookingDates;
-        const summaryOnly = !search && !from && !to;
         const emptyResponse = { draw: request.draw, recordsTotal: 0, recordsFiltered: 0, data: [] };
-        bookingEmptyMessage = summaryOnly ? bookingSearchPrompt : bookingNoMatches;
+        if (!search && !from && !to) {
+            bookingCountUnavailable = false;
+            bookingEmptyMessage = bookingSearchPrompt;
+            complete(emptyResponse);
+            return;
+        }
 
+        bookingEmptyMessage = bookingNoMatches;
         const pending = $.ajax({
             url: "/booking-clothes/get-booking-clothes",
             type: "POST",
             dataType: "json",
             data: {
                 ...request,
-                // Read the total from the existing endpoint without displaying its row.
-                ...(summaryOnly ? { start: 0, length: 1 } : {}),
                 search: { ...request.search, value: search },
                 fromDate: from,
                 toDate: to
@@ -797,12 +829,10 @@ ViewData["HideHeader"] = true;
             if (bookingListRequest !== pending) return;
 
             bookingCountUnavailable = true;
-            if (!summaryOnly) {
-                bookingEmptyMessage = "Unable to load bookings. Try searching again.";
-            }
+            bookingEmptyMessage = "Unable to load bookings. Refresh the page to try again.";
             console.error("Cannot load bookings:", reason);
             complete(emptyResponse);
-            if (!summaryOnly && typeof ShowToastError === "function") {
+            if (typeof ShowToastError === "function") {
                 ShowToastError(message || "Cannot load bookings.");
             }
         }
@@ -814,16 +844,13 @@ ViewData["HideHeader"] = true;
             const recordsFiltered = Number(response?.recordsFiltered ?? NaN);
             const rows = response?.data ?? (recordsFiltered === 0 ? [] : null);
             if (!Number.isSafeInteger(recordsTotal) || recordsTotal < 0 ||
-                (!summaryOnly && (!Array.isArray(rows) ||
-                    !Number.isSafeInteger(recordsFiltered) || recordsFiltered < 0))) {
+                !Number.isSafeInteger(recordsFiltered) || recordsFiltered < 0 || !Array.isArray(rows)) {
                 showLoadError("Unexpected list response.");
                 return;
             }
 
             bookingCountUnavailable = false;
-            complete(summaryOnly
-                ? { ...emptyResponse, recordsTotal }
-                : { draw: request.draw, recordsTotal, recordsFiltered, data: rows });
+            complete({ draw: request.draw, recordsTotal, recordsFiltered, data: rows });
         }).fail(/** @@param {BookingAjaxError} xhr */ function (xhr, status) {
             if (status !== "abort") {
                 const error = xhr.responseJSON;
@@ -1073,6 +1100,13 @@ ViewData["HideHeader"] = true;
         return result;
     }
 
+    /** @@param {BookingStudent} [student] */
+    function setBookingStudentName(student) {
+        const name = String(student?.studentName ?? "").trim() ||
+            String(student?.studentNameInKhmer ?? "").trim();
+        bookingStudentNameField.val(name);
+    }
+
     function initializeBookingStudentPicker() {
         if (!$.fn.select2) return;
 
@@ -1083,6 +1117,7 @@ ViewData["HideHeader"] = true;
             const picker = $('<select id="bookingInlineStudent" aria-label="Search for a student"></select>')
                 .append(new Option("", ""))
                 .appendTo(wrapper);
+            const studentIdFor = row => String(row?.studentId ?? "").trim();
 
             try {
                 picker.select2({
@@ -1091,15 +1126,20 @@ ViewData["HideHeader"] = true;
                     placeholder: "Search student ID or name",
                     minimumInputLength: 1,
                     allowClear: true,
+                    templateResult: option => option.record ? bookingStudentLabel(option.record) : option.text,
                     ajax: bookingLookupAjax({
                         url: "/student/academic/student-list/all",
                         columns: ["studentId", "studentName", "studentNameInKhmer", "sex", null, null],
-                        idFor: row => String(row?.studentId ?? "").trim(),
-                        labelFor: bookingStudentLabel,
+                        idFor: studentIdFor,
+                        labelFor: studentIdFor,
                         browseButton: btnSearchStudent
                     })
                 }).on("change.bookingInline", function () {
-                    bookingStudentField.val(picker.val() || "");
+                    const studentId = picker.val() || "";
+                    bookingStudentField.val(studentId);
+                    if (!studentId) setBookingStudentName();
+                }).on("select2:select.bookingInline", function (event) {
+                    setBookingStudentName(event.params?.data?.record);
                 });
 
                 bookingInlineStudent = picker;
@@ -1122,11 +1162,12 @@ ViewData["HideHeader"] = true;
     function syncBookingStudentLookup(studentId, student = {}) {
         const id = String(studentId ?? "").trim();
         bookingStudentField.val(id);
+        setBookingStudentName(id ? student : undefined);
         if (!bookingInlineStudent) return;
 
         bookingInlineStudent.empty().append(new Option("", ""));
         if (id) {
-            bookingInlineStudent.append(new Option(bookingStudentLabel({ ...student, studentId: id }), id));
+            bookingInlineStudent.append(new Option(id, id, false, true));
         }
         bookingInlineStudent.val(id).trigger("change.select2");
     }
@@ -1143,7 +1184,7 @@ ViewData["HideHeader"] = true;
         if (bookingSaveReady) showBookingSaveFeedback("");
 
         BookingClothesModal.find(".modal-title").first().text(title);
-        setPaymentFullscreen(false);
+        setPaymentFullscreen(!editingBooking);
         BookingClothesModal.modal("show");
         loadBookingExchangeRate();
     }
@@ -1434,7 +1475,7 @@ ViewData["HideHeader"] = true;
         saveButton.prop("disabled", true).attr("aria-busy", "true");
         btnCloseBooking.prop("disabled", true);
         label.text("Saving…");
-        showBookingSaveFeedback("Saving the booking and its clothing items…");
+        showBookingSaveFeedback("");
 
         return $.ajax({
             url: "/booking-clothes/save-booking-with-items",
@@ -1618,6 +1659,88 @@ ViewData["HideHeader"] = true;
         if (!bookingId) return;
 
         fetchBookingDetail(bookingId, button);
+    });
+
+    tblBooking.on("click", ".btnReturnBooking", async function () {
+        const button = $(this);
+        const bookingId = Number(button.data("id"));
+        if (button.prop("disabled") || !Number.isSafeInteger(bookingId) || bookingId <= 0) return;
+
+        const showError = typeof ShowToastError === "function" ? ShowToastError : ShowToastInfo;
+        const verification = $("#bookingSaveToken");
+        const returnUrl = verification.attr("data-return-url");
+        if (!returnUrl) {
+            showError("Rebuild and restart BBU_SYSTEM with the updated controller to load the booking return action.");
+            return;
+        }
+
+        const token = verification.find('input[name="__RequestVerificationToken"]').val();
+        if (!token) {
+            showError("Reload the booking page before marking a booking as returned.");
+            return;
+        }
+
+        const originalLabel = button.html();
+        let response;
+        button.prop("disabled", true);
+        try {
+            const message = `Confirm you received all the clothes for booking ID ${bookingId}.`;
+            const confirmation = typeof Swal !== "undefined" && typeof Swal?.fire === "function"
+                ? await Swal.fire({
+                    title: "Mark booking as returned?",
+                    text: message,
+                    icon: "question",
+                    showCancelButton: true,
+                    confirmButtonText: "Return",
+                    cancelButtonText: "Cancel",
+                    confirmButtonColor: "#28a745",
+                    focusCancel: true
+                })
+                : { isConfirmed: window.confirm(message) };
+            if (!confirmation.isConfirmed) return;
+
+            button.attr("aria-busy", "true")
+                .html('<i class="fas fa-spinner fa-spin mr-1" aria-hidden="true"></i>Returning…');
+            response = await $.ajax({
+                url: returnUrl,
+                type: "POST",
+                contentType: "application/x-www-form-urlencoded; charset=UTF-8",
+                dataType: "json",
+                data: { bookingId, __RequestVerificationToken: token },
+                timeout: 20000
+            });
+        } catch (xhr) {
+            const errors = {
+                0: "The server connection timed out. Refresh the booking list and check its status before retrying.",
+                200: "The server sent a page instead of a return confirmation. Refresh Booking Clothes and sign in again if prompted.",
+                400: "The return request was rejected (HTTP 400). Reload Booking Clothes to refresh verification, then retry.",
+                401: "Sign in again before marking the booking as returned (HTTP 401).",
+                403: "The server denied access to the return action (HTTP 403).",
+                404: "Return action unavailable (HTTP 404). Rebuild and restart BBU_SYSTEM with the updated controller.",
+                405: "The server rejected the return action (HTTP 405). Rebuild and restart BBU_SYSTEM with the updated controller."
+            };
+            const fallback = xhr?.status
+                ? `Unable to confirm the return (HTTP ${xhr.status}). Refresh the booking list and check its status.`
+                : "Unable to start the return. Reload Booking Clothes and try again.";
+            showError(xhr?.responseJSON?.status?.message || xhr?.responseJSON?.message || errors[xhr?.status] || fallback);
+            return;
+        } finally {
+            button.html(originalLabel).prop("disabled", false).removeAttr("aria-busy");
+        }
+
+        if (String(response?.status?.code) !== "200") {
+            showError(response?.status?.message || "Unable to mark the booking as returned.");
+            return;
+        }
+        if (Number(response?.data?.bookingId) !== bookingId || response?.data?.returnAlready !== true) {
+            showError("The server did not confirm the return. Refresh the booking list and check its status.");
+            return;
+        }
+
+        button.replaceWith(renderBookingReturnButton(bookingId, true));
+        tblBooking.DataTable().ajax.reload(null, false);
+        const showSuccess = typeof ShowToastSuccess === "function" ? ShowToastSuccess : ShowToastInfo;
+        showSuccess(response.status.message || "Booking marked as returned.");
     });
 
     btnSearchStudent.on("click", function (e) {
@@ -2070,7 +2193,8 @@ ViewData["HideHeader"] = true;
             BookingClothesModal.removeClass("fullscreen-modal");
             icon.removeClass("fa-compress").addClass("fa-expand");
         }
-        bookingFullscreenToggle.attr("title", isFullscreen ? "Restore" : "Fullscreen");
+        bookingFullscreenToggle.attr("title", isFullscreen ? "Restore" : "Fullscreen")
+            .attr("aria-pressed", String(isFullscreen));
         setTimeout(function () {
             const DataTable = $.fn.dataTable;
             if (DataTable?.isDataTable(bookingDetailTableSelector)) {

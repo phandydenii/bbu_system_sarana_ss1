@@ -77,21 +77,77 @@
         });
 
         function fetchStudent() {
-            const currentStatus = "@ViewData["status"]";
+            const currentStatus = "@ViewData["status"]" || "all";
             if (dtStudent !== null) {
                 dtStudent.ajax.reload(null, false);
                 return;
             }
+            const searchPrompt = "Enter a student ID or name to see results.";
+            let emptyMessage = searchPrompt;
+            let activeRequest = null;
+
             dtStudent = $("#tblStudent").DataTable({
                 processing: true,
                 serverSide: true,
                 responsive: true,
-                ajax: {
-                    url: `/student/academic/student-list/${currentStatus}`,
-                    type: "POST",
-                    error: function (xhr) {
-                        ShowToastError(xhr.responseText);
+                stateSave: false,
+                searchDelay: 500,
+                search: { search: "" },
+                language: {
+                    searchPlaceholder: "Student ID or name",
+                    emptyTable: searchPrompt
+                },
+                ajax: function (request, complete) {
+                    const previousRequest = activeRequest;
+                    activeRequest = null;
+                    previousRequest?.abort();
+
+                    const search = (request.search?.value ?? "").trim();
+                    const emptyResponse = {
+                        draw: request.draw,
+                        recordsTotal: 0,
+                        recordsFiltered: 0,
+                        data: []
+                    };
+
+                    if (!search) {
+                        emptyMessage = searchPrompt;
+                        complete(emptyResponse);
+                        return;
                     }
+
+                    const pending = $.ajax({
+                        url: "/student/academic/student-list/" + encodeURIComponent(currentStatus),
+                        type: "POST",
+                        dataType: "json",
+                        data: {
+                            ...request,
+                            search: { ...request.search, value: search }
+                        }
+                    });
+                    activeRequest = pending;
+
+                    return pending.done(function (response) {
+                        if (activeRequest === pending) {
+                            emptyMessage = "No students match your search.";
+                            complete(response);
+                        }
+                    }).fail(function (xhr, status) {
+                        if (activeRequest !== pending || status === "abort") {
+                            return;
+                        }
+
+                        emptyMessage = "Unable to load students.";
+                        complete(emptyResponse);
+                        ShowToastError(xhr.responseJSON?.status?.message || xhr.responseJSON?.message || emptyMessage);
+                    }).always(function () {
+                        if (activeRequest === pending) {
+                            activeRequest = null;
+                        }
+                    });
+                },
+                drawCallback: function () {
+                    $(this.api().table().body()).find("td.dataTables_empty, td.dt-empty").text(emptyMessage);
                 },
                 columns: [
                     { data: "studentId" },
@@ -130,10 +186,7 @@
                             `;
                         }
                     }
-                ],
-                initComplete: function () {
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
-                }
+                ]
             });
         }
 

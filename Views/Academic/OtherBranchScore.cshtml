@@ -1,12 +1,17 @@
 ﻿@using BBU_SYSTEM.DTOs
 @{
-    ViewData["Title"] = "Index";
-    ViewData["OpenMenu"] = "AcademicTask";
-    ViewData["Action"] = "OtherBranchScore";
-    ViewData["HideHeader"] = true;
-    var student = new StudentDto();
-    var extend = new ExtendDto();
+ViewData["Title"] = "Index";
+ViewData["OpenMenu"] = "AcademicTask";
+ViewData["Action"] = "OtherBranchScore";
+ViewData["HideHeader"] = true;
+var student = new StudentDto();
+var extend = new ExtendDto();
 }
+<style>
+    #tblOtherBranchScore td.text-center .other-branch-score-input {
+        text-align: center;
+    }
+</style>
 <div class="d-flex justify-content-between align-items-center pt-3 mb-3">
     <div>
         <h3 class="m-0 font-weight-bold text-dark">Score Management</h3>
@@ -96,10 +101,9 @@
                                     <thead class="thead-light">
                                     <tr>
                                         <th width="15%">ID</th>
-                                        <th>Name</th> 
+                                        <th>Name</th>
                                         <th width="10%">Gender</th>
                                         <th width="20%">DOB</th>
-                                        <th width="10%">Action</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -110,7 +114,7 @@
                     </div>
                     <div class="col-md-7">
                         <div class="card card-outline card-primary">
-                            <div class="card-header"> 
+                            <div class="card-header">
                                 <h3 class="card-title font-weight-bold text-primary m-0"><i class="fas fa-star mr-2"></i>Other Branch Score</h3>
                             </div>
                             <div class="card-body">
@@ -119,11 +123,13 @@
                                     <thead class="thead-light">
                                     <tr>
                                         <th width="15%">ID</th>
-                                        <th width="15%">Term</th>
-                                        <th>Course Name</th> 
+                                        <th class="d-none">Course ID</th>
+                                        <th width="15%" class="text-center">Term</th>
+                                        <th>Course Name</th>
                                         <th width="15%">Midterm</th>
-                                        <th width="15%">Final</th>
-                                        <th width="10%">Grade</th>
+                                        <th width="15%" class="text-center">Final</th>
+                                        <th width="10%" class="text-center">Grade</th>
+                                        <th class="text-center">Action</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -141,188 +147,259 @@
 
 @section Scripts
 {
-    <script>
-        const tblOtherBranchScore = $("#tblOtherBranchScore");
-        const tblStudent = $("#tblStudent");
-        $(document).ready(function () {
-            $("#student_DateOfBirth").val('');
-        });
+<script>
+    const tblOtherBranchScore = $("#tblOtherBranchScore");
+    const tblStudent = $("#tblStudent");
+    let scoreRequest = null;
+    let scoreSaveInProgress = false;
 
-        function fetchStudent() {
+    $(document).ready(function () {
+        $("#student_DateOfBirth").val("");
+        fetchStudent();
+    });
+
+    function fetchStudent() {
+        if ($.fn.DataTable.isDataTable("#tblStudent")) {
             tblStudent.DataTable().clear().destroy();
-            tblStudent.DataTable({
-                processing: true,
-                serverSide: true,
-                responsive: true,
-                info: false,
-                ajax: {
-                    url: `/extend/students`,
-                    type: "POST",
-                },
-                language: {
-                    zeroRecords: "No student records found matching your search.",
-                },
-                columns: [
-                    {data: "studentId"},
-                    {data: "studentName"},
-                    {data: "sex"},
-                    {
-                        data: "dateOfBirth",
-                        render: function (data, type, row) {
-                            return `${formatDate(data)}`
-                        }
-                    },
-                    {
-                        data: null,
-                        defaultContent: `<button class="btn btn-xs btn-outline-primary py-0 px-1"><i class="fas fa-eye"></i></button>`
-                    }
-                ],
-                drawCallback: function () {
-                    const info = this.api().page.info(); 
-                    $("#studentCountText").text(
-                        `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
-                    );
-                },
-                initComplete: function (){
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent",500);
-                }
-            })
         }
 
-        tblStudent.on('click', 'tbody tr', function () {
-            tblStudent.find('tbody tr').removeClass('highlight');
-            $(this).addClass('highlight');
-            const $row = $(this).closest('tr');
-            const data = tblStudent.DataTable().row($row).data();
-            GetOtherBranchScore(data.studentId);
-            getStudent(data);
-        });
-
-        function GetOtherBranchScore(studentId) {
-            if (!studentId) return;
-            tblOtherBranchScore.DataTable().clear().destroy();
-            tblOtherBranchScore.DataTable({
-                processing: true,
-                serverSide: true,
-                responsive: false,
-                ajax: {
-                    url: `/scores/get-other-brand-score/${studentId}`,
-                    type: "POST"
-                },
-                columns: [
-                    {data: "otherBranchScoreId"},
-                    {data: "courseId", visible: false},
-                    {data: "termNo"},
-                    {data: "courseName"},
-                    {
-                        data: "midTermScore",
-                        render: function (data, type, row) {
-                            return `<input type="number" class="form-control form-control-sm is-warning" name="otherBranchScore_MidTermScore" value="${data?.toFixed(2)}" readonly/>`;
-                        }
-                    },
-                    {
-                        data: "finalScore",
-                        render: function (data, type, row) {
-                            return `<input type="number" class="form-control form-control-sm form-control is-warning" name="otherBranchScore_FinalScore" value="${data?.toFixed(2)}" readonly/>`;
-                        }
-                    },
-                    {
-                        data: null,
-                        render: function (data, type, row) {
-                            const totalScore = (row.midTermScore || 0) + (row.finalScore || 0);
-                            if (totalScore >= 60) {
-                                return `<badge class="badge badge-success">Pass</badge>`;
-                            } else {
-                                return `<badge class="badge badge-danger">Fail</badge>`;
-                            }
-                        }
-                    },
-                    {
-                        data: null,
-                        render: function (data, type, row) {
-                            const rows = JSON.stringify(row).replace(/"/g, '&quot;');
-                            return `<button id="btnEdit" class="btn btn-warning btn-xs"><i class="fa-solid fa-pen-to-square"></i></button>`;
-                        }
+        const renderText = $.fn.dataTable.render.text();
+        tblStudent.DataTable({
+            processing: true,
+            serverSide: true,
+            responsive: true,
+            info: false,
+            ajax: {
+                url: "/extend/students",
+                type: "POST"
+            },
+            language: {
+                zeroRecords: "No student records found matching your search."
+            },
+            columns: [
+                { data: "studentId", render: renderText, defaultContent: "" },
+                { data: "studentName", render: renderText, defaultContent: "" },
+                { data: "sex", render: renderText, defaultContent: "" },
+                {
+                    data: "dateOfBirth",
+                    defaultContent: "",
+                    render: function (data, type) {
+                        return type === "display" && data ? formatDate(data) : data;
                     }
-                ],
-                initComplete: function (){
-                    MyApp.utils.dataTableDebounceSearch("#tblOtherBranchScore",500);
                 }
-            });
-        }
-
-        tblOtherBranchScore.on("click", "#btnEdit", function () {
-            // Find the clicked row
-            const $row = $(this).closest('tr');
-
-            // Enable the input fields in this row
-            $row.find('input[name="otherBranchScore_MidTermScore"]').prop('readonly', false);
-            $row.find('input[name="otherBranchScore_FinalScore"]').prop('readonly', false);
-
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnSave')
-                .removeClass('btn-warning')
-                .addClass('btn-success')
-                .html('<i class="fas fa-check"></i>');
-        });
-
-        tblOtherBranchScore.on("click", "#btnSave",async function (e) {
-            e.preventDefault();
-            const $row = $(this).closest('tr');
-            const table = tblOtherBranchScore.DataTable();
-            const rowData = table.row($row).data();
-            if(e.target){
-                const updatedMid = parseFloat($row.find('input[name="otherBranchScore_MidTermScore"]').val());
-                const updatedFinal = parseFloat($row.find('input[name="otherBranchScore_FinalScore"]').val());
-                try {
-                    const response = await $.ajax({
-                        url: "/scores/update-other-brand-score",
-                        method: 'PUT',
-                        data: {
-                            id: rowData.otherBranchScoreId,
-                            midterm: updatedMid,
-                            final: updatedFinal,
-                        },
-                    });
-                    if (response.status.code === "200") {
-                        ShowToastSuccess(response.status.message);
-                        tblOtherBranchScore.DataTable().ajax.reload(null, false); 
-                    }else{
-                        ShowToastError(response.status.message);
-                    }
-                }catch(err) {
-                    ShowToastError(err);
-                }
+            ],
+            createdRow: function (row) {
+                row.tabIndex = 0;
+            },
+            drawCallback: function () {
+                const info = this.api().page.info();
+                const first = info.end ? info.start + 1 : 0;
+                $("#studentCountText").text(
+                    `Showing ${first} to ${info.end} of ${info.recordsDisplay}`
+                );
+            },
+            initComplete: function () {
+                MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
             }
-           
-            // Enable the input fields in this row
-            $row.find('input[name="otherBranchScore_MidTermScore"]').prop('readonly', true);
-            $row.find('input[name="otherBranchScore_FinalScore"]').prop('readonly', true);
-
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnEdit')
-                .removeClass('btn-success')
-                .addClass('btn-warning')
-                .html('<i class="fa-solid fa-pen-to-square"></i>'); 
-            
         });
-        
-        
-        function getStudent(data) {
-            $("#student_StudentId").val(data.studentId);
-            $("#student_StudentName").val(`${data.studentName}`);
-            $("#student_StudentNameInKhmer").val(`${data.studentNameInKhmer}`);
-            $("#student_Sex").val(data.sex);
-            $("#student_Phone").val(data.phone);
-            $("#student_DateOfBirth").val(formatDate(data.dateOfBirth, "DD-MMM-YYYY"));
-            $("#extend_TermNo").val(data.termNo);
-            $("#extend_ExtendDate").val(formatDate(data.extendDate, "DD-MMM-YYYY"));
-            $("#extend_ExtendFrom").val(data.extendFrom);
-            $("#txtFrom").val(data.from);
-            $("#extend_IsCerti").prop("checked", data.isCertificateReceived ===1);
-            $("#extend_IsTran").prop("checked", data.isTranscriptReceived ===1);
+    }
+
+    tblStudent.on("click keydown", "tbody tr", function (event) {
+        if (scoreSaveInProgress) return;
+        if (event.type === "keydown") {
+            if (event.target !== this || (event.key !== "Enter" && event.key !== " ")) return;
+            event.preventDefault();
         }
-    </script>
+
+        const clickedRow = $(this);
+        const row = clickedRow.hasClass("child") ? clickedRow.prev() : clickedRow;
+        const student = tblStudent.DataTable().row(row).data();
+        const studentId = String(student?.studentId ?? "").trim();
+        if (!studentId) return;
+
+        tblStudent.find("tbody tr").removeClass("highlight");
+        row.addClass("highlight");
+        getStudent(student);
+        GetOtherBranchScore(studentId);
+    });
+
+    function GetOtherBranchScore(studentId) {
+        if (!studentId || scoreSaveInProgress) return;
+
+        const previousRequest = scoreRequest;
+        scoreRequest = null;
+        previousRequest?.abort();
+
+        if ($.fn.DataTable.isDataTable("#tblOtherBranchScore")) {
+            tblOtherBranchScore.DataTable().clear().destroy();
+        }
+
+        const renderText = $.fn.dataTable.render.text();
+        tblOtherBranchScore.DataTable({
+            processing: true,
+            serverSide: true,
+            responsive: false,
+            ajax: {
+                url: "/scores/get-other-brand-score/" + encodeURIComponent(studentId),
+                type: "POST",
+                beforeSend: function (request) {
+                    const previous = scoreRequest;
+                    scoreRequest = request;
+                    previous?.abort();
+                },
+                complete: function (request) {
+                    if (scoreRequest === request) {
+                        scoreRequest = null;
+                    }
+                }
+            },
+            columns: [
+                { data: "otherBranchScoreId" },
+                { data: "courseId", visible: false },
+                { data: "termNo", className: "text-center" },
+                { data: "courseName", render: renderText, defaultContent: "" },
+                {
+                    data: "midTermScore",
+                    render: renderScoreInput("otherBranchScore_MidTermScore", "Midterm score")
+                },
+                {
+                    data: "finalScore",
+                    className: "text-center",
+                    render: renderScoreInput("otherBranchScore_FinalScore", "Final score")
+                },
+                {
+                    data: null,
+                    className: "text-center",
+                    orderable: false,
+                    searchable: false,
+                    render: function (data, type, row) {
+                        const total = (parseScore(row.midTermScore) ?? 0) + (parseScore(row.finalScore) ?? 0);
+                        const passed = total >= 60;
+                        const grade = passed ? "Pass" : "Fail";
+                        if (type !== "display") return grade;
+
+                        return `<span class="badge ${passed ? "badge-success" : "badge-danger"}">${grade}</span>`;
+                    }
+                },
+                {
+                    data: null,
+                    className: "text-center",
+                    orderable: false,
+                    searchable: false,
+                    defaultContent: '<button type="button" class="btn btn-warning btn-xs btn-edit-score" aria-label="Edit score"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>'
+                }
+            ],
+            initComplete: function () {
+                MyApp.utils.dataTableDebounceSearch("#tblOtherBranchScore", 500);
+            }
+        });
+    }
+
+    function parseScore(value) {
+        const text = String(value ?? "").trim();
+        if (!text) return null;
+
+        const score = Number(text);
+        return Number.isFinite(score) ? score : null;
+    }
+
+    function renderScoreInput(name, label) {
+        return function (value, type) {
+            const score = parseScore(value);
+            if (type !== "display") return score;
+
+            return `<input type="number" step="any" class="form-control form-control-sm is-warning other-branch-score-input"
+                               name="${name}" aria-label="${label}" value="${score?.toFixed(2) ?? ""}" readonly />`;
+        };
+    }
+
+    function setScoreEditing(row, button, editing) {
+        row.find(".other-branch-score-input").prop("readonly", !editing);
+        button.toggleClass("btn-edit-score btn-warning", !editing)
+            .toggleClass("btn-save-score btn-success", editing)
+            .attr("aria-label", editing ? "Save score" : "Edit score")
+            .html(editing
+                ? '<i class="fas fa-check" aria-hidden="true"></i>'
+                : '<i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>');
+    }
+
+    tblOtherBranchScore.on("click", ".btn-edit-score", function () {
+        if (scoreSaveInProgress) return;
+
+        const button = $(this);
+        const row = button.closest("tr");
+        const score = tblOtherBranchScore.DataTable().row(row).data();
+        if (!score?.otherBranchScoreId) return;
+
+        setScoreEditing(row, button, true);
+        row.find(".other-branch-score-input").first().trigger("focus");
+    });
+
+    tblOtherBranchScore.on("click", ".btn-save-score", async function (event) {
+        event.preventDefault();
+        if (scoreSaveInProgress) return;
+
+        const button = $(this);
+        const row = button.closest("tr");
+        const table = tblOtherBranchScore.DataTable();
+        const score = table.row(row).data();
+        if (!score?.otherBranchScoreId) return;
+
+        const midtermInput = row.find('input[name="otherBranchScore_MidTermScore"]');
+        const finalInput = row.find('input[name="otherBranchScore_FinalScore"]');
+        const midterm = parseScore(midtermInput.val());
+        const final = parseScore(finalInput.val());
+        if (midterm === null || final === null) {
+            ShowToastError("Enter a valid midterm and final score.");
+            (midterm === null ? midtermInput : finalInput).trigger("focus");
+            return;
+        }
+
+        const inputs = row.find(".other-branch-score-input");
+        let saved = false;
+        scoreSaveInProgress = true;
+        button.prop("disabled", true).attr("aria-busy", "true");
+        inputs.prop("readonly", true);
+
+        try {
+            const response = await $.ajax({
+                url: "/scores/update-other-brand-score",
+                method: "PUT",
+                data: { id: score.otherBranchScoreId, midterm, final }
+            });
+
+            if (String(response?.status?.code) !== "200") {
+                ShowToastError(response?.status?.message || "Unable to update the score.");
+                return;
+            }
+
+            saved = true;
+            setScoreEditing(row, button, false);
+            ShowToastSuccess(response.status.message || "Score updated successfully.");
+            table.ajax.reload(null, false);
+        } catch (error) {
+            ShowToastError(error?.responseJSON?.status?.message ||
+                error?.responseJSON?.message || "Unable to update the score.");
+        } finally {
+            scoreSaveInProgress = false;
+            button.prop("disabled", false).removeAttr("aria-busy");
+            if (!saved) inputs.prop("readonly", false);
+        }
+    });
+
+    function getStudent(data) {
+        $("#student_StudentId").val(data.studentId);
+        $("#student_StudentName").val(`${data.studentName}`);
+        $("#student_StudentNameInKhmer").val(`${data.studentNameInKhmer}`);
+        $("#student_Sex").val(data.sex);
+        $("#student_Phone").val(data.phone);
+        $("#student_DateOfBirth").val(formatDate(data.dateOfBirth, "DD-MMM-YYYY"));
+        $("#extend_TermNo").val(data.termNo);
+        $("#extend_ExtendDate").val(formatDate(data.extendDate, "DD-MMM-YYYY"));
+        $("#extend_ExtendFrom").val(data.extendFrom);
+        $("#txtFrom").val(data.from);
+        $("#extend_IsCerti").prop("checked", data.isCertificateReceived ===1);
+        $("#extend_IsTran").prop("checked", data.isTranscriptReceived ===1);
+    }
+</script>
 }
