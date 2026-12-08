@@ -15,7 +15,7 @@
 <div class="row">
     <div class="col-12">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white pt-3 pb-2">
+            <div id="scoreFilters" class="card-header bg-white pt-3 pb-2">
                 <div class="row align-items-end">
                     <div class="col-md-3 col-lg-2 mb-2">
                         <label class="font-weight-600 small text-muted">Degree</label>
@@ -46,7 +46,7 @@
                         <select id="cboGroup" class="form-control select2 w-100"></select>
                     </div>
                     <div class="col-md-3 col-lg-1 mb-2">
-                        <button onclick="OnFilter()" class="btn btn-success btn-block"><i class="fas fa-filter mr-1"></i> Filter</button>
+                        <button type="button" onclick="OnFilter()" class="btn btn-success btn-block"><i class="fas fa-filter mr-1"></i> Filter</button>
                     </div>
                 </div>
             </div>
@@ -67,7 +67,6 @@
                                             <th>Name</th>
                                             <th width="10%">Gender</th>
                                             <th width="20%">DOB</th>
-                                            <th width="10%">Action</th>
                                         </tr>
                                         </thead>
                                         <tbody></tbody>
@@ -84,15 +83,16 @@
                             </div>
                             <div class="card-body p-2">
                                 <div class="table-responsive w-100">
-                                    <table id="tblScore" class="table table-hover table-bordered table-sm w-100 m-0">
+                                    <table id="tblScore" class="table table-hover table-bordered table-sm w-100 m-0" style="min-width: 32rem;">
                                         <thead class="thead-light">
                                         <tr>
+                                            <th style="width: 4.5rem;">ID</th>
+                                            <th class="hide-col">Student Group ID</th>
                                             <th>Course Name</th>
-                                            <th class="hide-col">student_group_id</th>
                                             <th width="25%">Midterm</th>
                                             <th width="25%">Final</th>
-                                            <th width="10%">Grade</th>
-                                            <th width="10%">Action</th>
+                                            <th width="10%" class="text-center">Grade</th>
+                                            <th width="10%" class="text-center">Action</th>
                                         </tr>
                                         </thead>
                                         <tbody>
@@ -125,318 +125,407 @@
         const cboPromotion = $("#cboPromotion");
         const cboStage = $("#cboStage");
         const cboTerm = $("#cboTerm");
-        const cboGroup = $("#cboGroup"); 
+        const cboGroup = $("#cboGroup");
         const tblStudent = $("#tblStudent");
         const tblScore = $("#tblScore");
+        const lblStudentName = $("#lblStudentName");
+        const dropdownVersions = new Map();
+        const editScoreIcon = '<i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>';
         let dtStudent = null;
         let dtScore = null;
-        
-        $(document).ready(function () {  
-            GetDegree();
-            GetSchool();
+        let appliedFilter = null;
+        let selectedStudentGroupId = null;
+        let scoreLoading = false;
+        let scoreSaving = false;
+
+        $(function () {
+            resetOptions(cboField, "Field");
+            resetOptions(cboPromotion, "Promotion");
+            resetOptions(cboStage, "Stage");
+            resetOptions(cboTerm, "Term");
+            resetOptions(cboGroup, "Group");
+            loadOptions(cboDegree, "Degree", () => Degree.GetAllDegree(), "degreeId", "degreeName");
+            loadOptions(cboSchool, "School", () => School.GetSchool(), "schoolId", "schoolName");
         });
-        cboDegree.change(function () {
-            GetField();
-            GetPromotion();  
-        });
-        cboSchool.change(function () {
+
+        cboDegree.add(cboSchool).on("change", function () {
+            invalidateStudentFilter();
+            resetOptions(cboStage, "Stage");
+            resetOptions(cboTerm, "Term");
+            resetOptions(cboGroup, "Group");
             GetField();
             GetPromotion();
-        }); 
-        cboPromotion.change(function () {
-            GetStage(); 
         });
-        cboStage.change(function () {
+
+        cboPromotion.on("change", function () {
+            invalidateStudentFilter();
+            resetOptions(cboTerm, "Term");
+            resetOptions(cboGroup, "Group");
+            GetStage();
+        });
+
+        cboStage.on("change", function () {
+            invalidateStudentFilter();
             GetTerm();
             GetGroup();
         });
-        cboField.change(function () {
+
+        cboField.on("change", function () {
+            invalidateStudentFilter();
             GetGroup();
         });
 
-        async function GetDegree() {
-            cboDegree.empty();
-            cboDegree.append(`<option value='' disabled>Select Degree</option>`);
-            const degrees = await Degree.GetAllDegree();
-            degrees.forEach(item => {
-                cboDegree.append(`<option value='${item.degreeId}'>${item.degreeName}</option>`);
-            });
-            cboDegree.val('').trigger("change");
+        cboTerm.add(cboGroup).on("change", invalidateStudentFilter);
+
+        function resetOptions(select, label) {
+            const version = Symbol();
+            dropdownVersions.set(select, version);
+
+            const placeholder = new Option("Select " + label, "", true, true);
+            placeholder.disabled = true;
+            select.empty().append(placeholder).trigger("change.select2");
+            return version;
         }
 
-        async function GetSchool() {
-            cboSchool.empty();
-            cboSchool.append("<option value='' disabled>Select School</option>");
-            const schools = await School.GetSchool()
-            schools.forEach(function (item) {
-                cboSchool.append(`<option value='${item.schoolId}'>${item.schoolName}</option>`);
-            });
-            cboSchool.val('').trigger("change");
-        }
+        async function loadOptions(select, label, fetchOptions, valueKey, textKey) {
+            const version = resetOptions(select, label);
+            if (!fetchOptions) return;
 
+            try {
+                const items = await fetchOptions();
+                if (dropdownVersions.get(select) !== version) return;
 
-        async function GetField() {
-            const degreeId = parseInt(cboDegree.val());
-            const schoolId = parseInt(cboSchool.val());
-            if (!degreeId || !schoolId) {
-                cboField.val('');
-                return;
+                for (const item of items) {
+                    select.append(new Option(item[textKey], item[valueKey]));
+                }
+                if (!items.length) {
+                    select.find("option").first().text("No " + label.toLowerCase() + " available");
+                }
+                select.val("").trigger("change.select2");
+            } catch {
+                if (dropdownVersions.get(select) === version) {
+                    ShowToastError("Could not load " + label.toLowerCase() + " options.");
+                }
             }
-            cboField.empty();
-            cboField.append("<option value='' disabled>Select Field</option>");
-            const fields = await Field.GetFields({isAll: true, degreeId, schoolId});
-            fields.forEach(item => {
-                cboField.append(`<option value='${item.fieldId}'>${item.fieldName}</option>`);
-            });
-            cboField.val('').trigger("change");
         }
 
-        async function GetPromotion() {
+        function GetField() {
+            const degreeId = Number(cboDegree.val());
+            const schoolId = Number(cboSchool.val());
+            const fetchOptions = degreeId && schoolId
+                ? () => Field.GetFields({ isAll: true, degreeId, schoolId })
+                : null;
+            return loadOptions(cboField, "Field", fetchOptions, "fieldId", "fieldName");
+        }
+
+        function GetPromotion() {
             const degreeId = cboDegree.val();
             const schoolId = cboSchool.val();
-            if (!degreeId || !schoolId) {
-                cboPromotion.val('');
-                return;
-            }
-            cboPromotion.empty();
-            cboPromotion.append("<option value='' disabled>Select Promotion</option>");
-            const promotions = await Promotion.GetPromotions({degreeId,schoolId});
-            let hasPromotion = false;
-            promotions.forEach(item => {
-                cboPromotion.append(`<option value='${item.promotionId}'>${item.promotionNo}</option>`);
-                hasPromotion = true; 
-            });
-            if (!hasPromotion) {
-                cboPromotion.empty();
-                cboPromotion.append("<option value='' disabled>No promotion available</option>");
-            }
-            cboPromotion.val('').trigger("change");
+            const fetchOptions = degreeId && schoolId
+                ? () => Promotion.GetPromotions({ degreeId, schoolId })
+                : null;
+            return loadOptions(cboPromotion, "Promotion", fetchOptions, "promotionId", "promotionNo");
         }
 
-        async function GetStage() {
+        function GetStage() {
             const promotionId = cboPromotion.val();
-            if (!promotionId) {
-                cboPromotion.val(0);
-                return;
-            }
-            cboStage.empty();
-            cboStage.append("<option value='' disabled>Select Stage</option>");
-            const stages = await Stage.GetStages({promotionId});
-            stages.forEach(item => {
-                cboStage.append(`<option value='${item.stageId}'>${item.stageNo}</option>`);
-            });
-            cboStage.val('').trigger("change");
+            const fetchOptions = promotionId ? () => Stage.GetStages({ promotionId }) : null;
+            return loadOptions(cboStage, "Stage", fetchOptions, "stageId", "stageNo");
         }
 
-        async function GetTerm() {
+        function GetTerm() {
             const stageId = cboStage.val();
-            if (!stageId) {
-                cboTerm.val(0);
-                return;
-            }
-            cboTerm.empty();
-            cboTerm.append("<option value='' disabled>Select Term</option>");
-            const terms = await Term.GetTerms({stageId});
-            terms.forEach(item => {
-                cboTerm.append(`<option value='${item.termNo}'>${item.termNo}</option>`);
-            });
-            cboTerm.val('').trigger("change");
+            const fetchOptions = stageId ? () => Term.GetTerms({ stageId }) : null;
+            return loadOptions(cboTerm, "Term", fetchOptions, "termNo", "termNo");
         }
 
-        async function GetGroup() {
+        function GetGroup() {
             const stageId = cboStage.val();
-            const fieldId = cboField.val(); 
-            cboGroup.empty();
-            cboGroup.append("<option value='' disabled>Select Group</option>");
-            if (!stageId || !fieldId) {
-                cboGroup.val('');
+            const fieldId = cboField.val();
+            const fetchOptions = stageId && fieldId ? () => Group.GetGroups({ stageId, fieldId }) : null;
+            return loadOptions(cboGroup, "Group", fetchOptions, "groupId", "groupName");
+        }
+
+        function clearScoreSelection() {
+            selectedStudentGroupId = null;
+            lblStudentName.text("").hide();
+            tblStudent.find("tbody tr.highlight").removeClass("highlight");
+            dtScore?.ajax.reload();
+        }
+
+        function invalidateStudentFilter() {
+            if (!appliedFilter) return;
+            appliedFilter = null;
+            clearScoreSelection();
+            dtStudent?.ajax.reload();
+        }
+
+        function loadTablePage(request, complete, settings, url, filters, errorMessage) {
+            // A new draw invalidates the previous request, including when we clear the table.
+            settings.jqXHR?.abort();
+
+            const emptyPage = { draw: request.draw, recordsTotal: 0, recordsFiltered: 0, data: [] };
+            if (!url) {
+                complete(emptyPage);
                 return;
             }
-            const groups = await Group.GetGroups({stageId,fieldId});
-            groups.forEach(item => {
-               cboGroup.append(`<option value='${item.groupId}'>${item.groupName}</option>`); 
+
+            return $.ajax({
+                url,
+                type: "POST",
+                dataType: "json",
+                data: { ...request, ...filters }
+            }).done(complete).fail(function (xhr, status) {
+                if (status === "abort") return;
+                complete(emptyPage);
+                ShowToastError(xhr.responseJSON?.status?.message || errorMessage);
             });
-            cboGroup.val('').trigger("change");
         }
 
         function OnFilter() {
-            const term_no = cboTerm.find('option:selected').text();
-            const group_id = cboGroup.val(); 
-            if (!group_id || !term_no) return; 
+            if (scoreSaving) return;
+
+            const termNo = cboTerm.val();
+            const groupId = cboGroup.val();
+            if (!termNo || !groupId) {
+                ShowToastError("Select a term and group.");
+                return;
+            }
+
+            clearScoreSelection();
+            appliedFilter = { TermNo: termNo, GroupId: groupId };
+
             if (dtStudent) {
                 dtStudent.ajax.reload();
                 return;
-            } 
+            }
+
+            const renderText = $.fn.dataTable.render.text();
             dtStudent = tblStudent.DataTable({
                 processing: true,
                 serverSide: true,
                 responsive: true,
                 info: false,
-                ajax: {
-                    url: `/student/GetStudents`,
-                    type: "POST",
-                    data: function (d){
-                        d.TermNo = cboTerm.val();
-                        d.GroupId = cboGroup.val();
-                    }
+                ajax: function (request, complete, settings) {
+                    return loadTablePage(request, complete, settings, appliedFilter ? "/student/GetStudents" : null,
+                        appliedFilter, "Could not load students.");
                 },
                 columns: [
-                    { data: "studentId" },
-                    { data: "studentName" },
-                    { data: "sex" },
+                    { data: "studentId", render: renderText, defaultContent: "" },
+                    { data: "studentName", render: renderText, defaultContent: "" },
+                    { data: "sex", render: renderText, defaultContent: "" },
                     {
                         data: "dateOfBirth",
-                        render: function (data) {
-                            return formatDate(data);
+                        defaultContent: "",
+                        render: function (data, type) {
+                            return type === "display" && data ? formatDate(data) : data;
+                        }
+                    }
+                ],
+                createdRow: function (row) {
+                    row.tabIndex = 0;
+                },
+                rowCallback: function (row, student) {
+                    $(row).toggleClass("highlight", selectedStudentGroupId !== null &&
+                        String(student.studentGroupId) === String(selectedStudentGroupId));
+                },
+                drawCallback: function () {
+                    const info = this.api().page.info();
+                    const first = info.end ? info.start + 1 : 0;
+                    $("#studentCountText").text(
+                        `Showing ${first} to ${info.end} of ${info.recordsDisplay}`
+                    );
+                },
+                initComplete: function () {
+                    MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
+                }
+            });
+        }
+
+        tblStudent.on("click keydown", "tbody tr", function (event) {
+            if (!appliedFilter || scoreSaving) return;
+            if (event.type === "keydown") {
+                if (event.target !== this || (event.key !== "Enter" && event.key !== " ")) return;
+                event.preventDefault();
+            }
+
+            const clickedRow = $(this);
+            const row = clickedRow.hasClass("child") ? clickedRow.prev() : clickedRow;
+            const student = dtStudent?.row(row).data();
+            if (!student?.studentGroupId) return;
+
+            tblStudent.find("tbody tr.highlight").removeClass("highlight");
+            row.addClass("highlight");
+            lblStudentName.text(student.studentName || student.studentId || "").show();
+            GetScores(student.studentGroupId);
+        });
+
+        tblScore.on("processing.dt", function (_event, _settings, processing) {
+            scoreLoading = processing;
+            tblScore.children("tbody").toggleClass("invisible", processing);
+        });
+
+        function GetScores(studentGroupId) {
+            if (!studentGroupId || scoreSaving) return;
+
+            selectedStudentGroupId = studentGroupId;
+            if (dtScore) {
+                dtScore.ajax.reload();
+                return;
+            }
+
+            const renderText = $.fn.dataTable.render.text();
+            dtScore = tblScore.DataTable({
+                processing: true,
+                serverSide: true,
+                responsive: false,
+                order: [[0, "desc"]],
+                preDrawCallback: function () {
+                    return !scoreSaving;
+                },
+                ajax: function (request, complete, settings) {
+                    const url = selectedStudentGroupId === null
+                        ? null
+                        : "/scores/get-scores/" + encodeURIComponent(selectedStudentGroupId);
+                    return loadTablePage(request, complete, settings, url, null, "Could not load scores.");
+                },
+                columns: [
+                    { data: "scoreId" },
+                    { data: "studentGroupId", visible: false },
+                    { data: "courseName", render: renderText, defaultContent: "" },
+                    { data: "midTermScore", render: renderScoreInput("midterm", "Midterm score") },
+                    { data: "finalScore", render: renderScoreInput("final", "Final score") },
+                    {
+                        data: null,
+                        className: "text-center",
+                        orderable: false,
+                        searchable: false,
+                        render: function (_data, type, row) {
+                            const totalScore = (parseScore(row.midTermScore) ?? 0) + (parseScore(row.finalScore) ?? 0);
+                            const passed = totalScore >= 60;
+                            const grade = passed ? "Pass" : "Fail";
+                            if (type !== "display") return grade;
+
+                            return `<span class="badge ${passed ? "badge-success" : "badge-danger"}">${grade}</span>`;
                         }
                     },
                     {
                         data: null,
-                        defaultContent: `<button class="btn btn-xs btn-outline-primary py-0 px-1"><i class="fas fa-eye"></i></button>`
+                        className: "text-center",
+                        orderable: false,
+                        searchable: false,
+                        defaultContent: `<button type="button" class="btn btn-warning btn-sm btn-edit-score" aria-label="Edit score">${editScoreIcon}</button>`
                     }
                 ],
-                drawCallback: function () {
-                    const info = this.api().page.info();
-                    $("#studentCountText").text(
-                        `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
-                    );
-                },
-                initComplete:function (){
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent",500);
+                initComplete: function () {
+                    MyApp.utils.dataTableDebounceSearch("#tblScore", 500);
                 }
             });
         }
-        tblStudent.on('click', 'tbody tr', function () {
-            const table = tblStudent.DataTable();
-            const data = table.row(this).data();   
-            if ($(this).find('td').hasClass('dataTables_empty')) return;
-            if (!data) return; 
-            tblStudent.find('tbody tr').removeClass('highlight');
-            $(this).addClass('highlight');
-            GetScores(data.studentGroupId); 
-        });
 
-        function GetScores(student_group_id) {
-            if (!student_group_id) return;
-            const url = `/scores/get-scores/${student_group_id}`; 
-            if (dtScore) {
-                dtScore.ajax.url(url).load();
-                return;
-            }
-            dtScore = tblScore.DataTable({
-                    processing: true,
-                    serverSide: true,
-                    responsive: true,
-                    order: [[0, 'desc']],
-                    ajax: {
-                        url: url,
-                        type: "POST", 
-                    },
-                    columns: [
-                        {data: "scoreId", visible: false},
-                        {data: "studentGroupId", visible: false},
-                        {data: "courseName"},
-                        {
-                            data: "midTermScore",
-                            render: function (data, type, row) {
-                                return `<input type="number" class="form-control form-control-sm is-warning" name="midterm" value="${data ? data.toFixed(2) : 0.00}" readonly/>`;
-                            }
-                        },
-                        {
-                            data: "finalScore",
-                            render: function (data, type, row) {
-                                return `<input type="number" class="form-control form-control-sm is-warning" name="final" value="${data ? data.toFixed(2) : 0.00}" readonly/>`;
-                            }
-                        },
-                        {
-                            data: null,
-                            render: function (data, type, row) {
-                                const totalScore = (row.midTermScore || 0) + (row.finalScore || 0);
-                                if (totalScore >= 60) {
-                                    return `<badge class="badge badge-success">Pass</badge>`;
-                                } else {
-                                    return `<badge class="badge badge-danger">Fail</badge>`;
-                                }
-                            }
-                        },
-                        {
-                            data: null,
-                            render: function (data, type, row) {
-                                return `<button class="btn btn-warning btn-sm" id="btnEdit"><i class="fa-solid fa-pen-to-square"></i></button>`;
-                            }
-                        }
-                    ],
-                    initComplete:function (){
-                        MyApp.utils.dataTableDebounceSearch("#tblScore",500);
-                    }
-                });
+        function parseScore(value) {
+            const text = String(value ?? "").trim();
+            if (!text) return null;
+
+            const score = Number(text);
+            return Number.isFinite(score) ? score : null;
         }
 
-        let oldMidTermScore = 0;
-        let oldFinalScore = 0;
-        tblScore.on("click", "#btnEdit", function () {
-            // Find the clicked row
-            const $row = $(this).closest('tr');
-            oldMidTermScore = parseFloat($row.find('input[name="midterm"]').val());
-            oldFinalScore = parseFloat($row.find('input[name="final"]').val());
-            // Enable the input fields in this row
-            $row.find('input[name="midterm"]').prop('readonly', false);
-            $row.find('input[name="final"]').prop('readonly', false);
+        function renderScoreInput(name, label) {
+            return function (value, type) {
+                const score = parseScore(value);
+                if (type !== "display") return score;
 
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnSave')
-                .removeClass('btn-warning')
-                .addClass('btn-success')
-                .html('<i class="fas fa-check"></i>');
+                return `<input type="number" step="any" class="form-control form-control-sm is-warning score-input"
+                               name="${name}" aria-label="${label}" value="${score?.toFixed(2) ?? ""}" readonly />`;
+            };
+        }
+
+        function getActiveScore(row) {
+            if (scoreSaving || scoreLoading || selectedStudentGroupId === null) return null;
+
+            const score = dtScore?.row(row).data();
+            if (!score?.scoreId) return null;
+            if (score.studentGroupId != null && String(score.studentGroupId) !== String(selectedStudentGroupId)) {
+                return null;
+            }
+            return score;
+        }
+
+        function setScoreEditing(row, button, editing) {
+            row.find(".score-input").prop("readonly", !editing);
+            button.toggleClass("btn-edit-score btn-warning", !editing)
+                .toggleClass("btn-save-score btn-success", editing)
+                .attr("aria-label", editing ? "Save score" : "Edit score")
+                .html(editing ? '<i class="fas fa-check" aria-hidden="true"></i>' : editScoreIcon);
+        }
+
+        tblScore.on("click", ".btn-edit-score", function () {
+            const button = $(this);
+            const row = button.closest("tr");
+            const score = getActiveScore(row);
+            if (!score) return;
+
+            const midtermInput = row.find('input[name="midterm"]');
+            midtermInput.val(parseScore(score.midTermScore) ?? "");
+            row.find('input[name="final"]').val(parseScore(score.finalScore) ?? "");
+            setScoreEditing(row, button, true);
+            midtermInput.trigger("focus");
         });
 
-        tblScore.on("click", "#btnSave",async function (e) {
-            e.preventDefault(); 
-            // Find the clicked row 
-            const $row = $(this).closest('tr');
-            const table = tblScore.DataTable();
-            const rowData = table.row($row).data();
-            // Get edited values
-            const updatedMid = parseFloat($row.find('input[name="midterm"]').val());
-            const updatedFinal = parseFloat($row.find('input[name="final"]').val());
-            
-            let isUpdate = true; 
-            if(isUpdate){
-                if(e.target){
-                    try {
-                        const response = await $.ajax({
-                            url: "/scores/update-score",
-                            method: 'PUT',
-                            data: {
-                                id: rowData.scoreId,
-                                midterm: updatedMid,
-                                final: updatedFinal,
-                            },
-                        });
-                        if (response.status.code === "200") {
-                            ShowToastSuccess(response.status.message);
-                        }else{
-                            ShowToastError(response.status.message);
-                        }
-                    }catch(err) {
-                        ShowToastError(err);
-                    }
+        tblScore.on("click", ".btn-save-score", async function () {
+            const button = $(this);
+            const row = button.closest("tr");
+            const score = getActiveScore(row);
+            if (!score) return;
+
+            const midtermInput = row.find('input[name="midterm"]');
+            const finalInput = row.find('input[name="final"]');
+            const midterm = parseScore(midtermInput.val());
+            const final = parseScore(finalInput.val());
+            if (midterm === null || final === null) {
+                ShowToastError("Enter a valid midterm and final score.");
+                (midterm === null ? midtermInput : finalInput).trigger("focus");
+                return;
+            }
+
+            const inputs = row.find(".score-input");
+            const filterControls = $("#scoreFilters").find("select, button").filter(":enabled");
+            let saved = false;
+            scoreSaving = true;
+            filterControls.prop("disabled", true);
+            button.prop("disabled", true).attr("aria-busy", "true");
+            inputs.prop("readonly", true);
+
+            try {
+                const response = await $.ajax({
+                    url: "/scores/update-score",
+                    method: "PUT",
+                    data: { id: score.scoreId, midterm, final }
+                });
+                if (String(response?.status?.code) !== "200") {
+                    ShowToastError(response?.status?.message || response?.message || "Could not save the score.");
+                    return;
+                }
+
+                saved = true;
+                ShowToastSuccess(response.status.message || "Score saved successfully.");
+            } catch (error) {
+                ShowToastError(error?.responseJSON?.status?.message ||
+                    error?.responseJSON?.message || "Could not save the score.");
+            } finally {
+                scoreSaving = false;
+                filterControls.prop("disabled", false);
+                button.prop("disabled", false).removeAttr("aria-busy");
+
+                if (saved) {
+                    setScoreEditing(row, button, false);
+                    dtScore.ajax.reload(null, false);
+                } else {
+                    inputs.prop("readonly", false);
+                    button.trigger("focus");
                 }
             }
-            
-            // Enable the input fields in this row
-            $row.find('input[name="midterm"]').prop('readonly', true);
-            $row.find('input[name="final"]').prop('readonly', true);
-
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnEdit')
-                .removeClass('btn-success')
-                .addClass('btn-warning')
-                .html('<i class="fa-solid fa-pen-to-square"></i>');
-            tblScore.DataTable().ajax.reload();
         });
     </script>
 }
-

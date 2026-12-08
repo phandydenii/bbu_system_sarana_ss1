@@ -681,6 +681,7 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
         const tblInvoiceDetail = $("#tblInvoiceDetail");
         const modalPayment = $("#PaymentModal");
         const formPayment = modalPayment.find("form").first();
+        const paymentInvoiceDate = formPayment.find("#paymentDetailInvoiceDate");
         const paymentInvoiceHistory = mountPaymentInvoiceHistory();
         const tblPaymentInvoiceHistory = paymentInvoiceHistory.find("#tblPaymentInvoiceHistory");
         const paymentInvoiceHistoryPrompt = paymentInvoiceHistory.find("#paymentInvoiceHistoryPrompt");
@@ -1410,7 +1411,7 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
             }
             reindexInvoiceDetailRows();
             calculateInvoiceTotals();
-            setStudentPaymentFullscreen(false);
+            setStudentPaymentFullscreen(true);
             if (startNewPayment) {
                 if (initialStudentId) {
                     setPaymentStudentDropdown(initialStudentId);
@@ -1438,9 +1439,14 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
         function updatePaymentInvoiceDisplay(invoice) {
             $("#paymentDetailInvoiceNo").val(invoice ? formatPaymentInvoiceNumber(invoice) : "");
             const date = invoice
-                ? (invoice.invoiceDate ? formatDate(invoice.invoiceDate, "DD-MM-YYYY") : "")
-                : new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Phnom_Penh" }).replaceAll("/", "-");
-            $("#paymentDetailInvoiceDate").val(date);
+                ? (invoice.invoiceDate ? formatDate(invoice.invoiceDate, "YYYY-MM-DD") : "")
+                : new Date().toLocaleDateString("en-GB", {
+                    timeZone: "Asia/Phnom_Penh",
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric"
+                }).split("/").reverse().join("-");
+            paymentInvoiceDate.val(date);
         }
 
         function savePaymentDraft() {
@@ -1452,7 +1458,7 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
                 paidKhr: $("#invoice_TotalPayKhr").val(),
                 paidUsd: $("#invoice_TotalPayUsd").val(),
                 remark: $("#invoice_Description").val(),
-                invoiceDate: $("#paymentDetailInvoiceDate").val(),
+                invoiceDate: paymentInvoiceDate.val(),
                 historyOpen: !paymentInvoiceHistory.prop("hidden"),
                 summaryOpen: modalPayment.find(".payment-detail-summary").prop("open"),
                 scrollTop
@@ -1477,7 +1483,7 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
             $("#invoice_TotalPayUsd").val(draft.paidUsd);
             $("#invoice_Description").val(draft.remark);
             $("#paymentDetailInvoiceNo").val("");
-            $("#paymentDetailInvoiceDate").val(draft.invoiceDate);
+            paymentInvoiceDate.val(draft.invoiceDate);
 
             paymentDetailTitle.text("Invoice");
             btnSavePayment.html('<i class="fas fa-save mr-1" aria-hidden="true"></i> Save');
@@ -1610,6 +1616,10 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
 
             if (!tblInvoiceDetail.find("tbody tr[data-payment-product-id]").length) {
                 ShowToastError("Please add at least one payment item.");
+                return;
+            }
+
+            if (!paymentInvoiceDate[0].reportValidity()) {
                 return;
             }
 
@@ -2198,6 +2208,8 @@ var selectedStudentId = (ViewBag.SelectedStudentId as string ?? "").Trim();
         function updatePaymentEditorAvailability() {
             const saving = Boolean(savePaymentRequest);
             const itemControlsDisabled = saving || Boolean(invoiceDetailRequest) || invoiceDeletionPending;
+            const editingInvoice = Number(formPayment.find("[name='invoice.InvoiceId']").val()) > 0;
+            paymentInvoiceDate.prop("disabled", itemControlsDisabled || editingInvoice);
             btnAddPaymentItem.prop("disabled", itemControlsDisabled);
             tblInvoiceDetail.find(".payment-product-picker").prop("disabled", itemControlsDisabled);
             if (itemControlsDisabled) {
