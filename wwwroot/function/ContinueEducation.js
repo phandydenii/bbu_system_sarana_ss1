@@ -1,418 +1,727 @@
-const tblStudentOtherUniversity = $("#tblStudentOtherUniversity");
-const tblStudentReExam = $("#tblStudentReExam");
-const tblOtherUniversityScore = $("#tblOtherUniversityScore");
-const tblInvoice = $("#tblInvoice");
-const tblReExamPaymentDetail = $("#tblReExamPaymentDetail");
-const tblExamScoreHistory = $("#tblExamScoreHistory");
-$(document).ready(function () {
-    fetchStudentOtherUniversity();
-    fetchStudentReExam();
-    fetchStudentReExamHistory();
-    fetchStudentComplementation(1);
-});
+// Continuing Education - shared by all four tabs
+const cePrompt = "Enter a student ID or name to see results.";
+const ceSelected = {};
+let ceHistoryCourse = null;
 
-//=====1-StudentOtherUniversity
-function fetchStudentOtherUniversity() {
-    tblStudentOtherUniversity.DataTable().clear().destroy();
-    tblStudentOtherUniversity.DataTable({
+// Clear DataTable
+function ceClear(id) {
+    if ($.fn.DataTable.isDataTable(id)) {
+        $(id).DataTable().clear().destroy();
+    }
+
+    $(id).removeData("ceUrl ceError");
+}
+
+// Get selected row
+function ceRow(id, element) {
+    if (!$.fn.DataTable.isDataTable(id)) return;
+
+    let tr = $(element).closest("tr");
+
+    if (tr.hasClass("child")) {
+        tr = tr.prev();
+    }
+
+    return $(id).DataTable().row(tr).data();
+}
+
+// Keep pink row selection
+function ceHighlight(id, element) {
+    let tr = $(element).closest("tr");
+
+    if (tr.hasClass("child")) {
+        tr = tr.prev();
+    }
+
+    $(id).find("tbody tr").removeClass("highlight");
+
+    tr.addClass("highlight");
+}
+
+// Shared AJAX request
+function ceAjax(id, url, students = false, prepare = null) {
+    let pending = null;
+    let closed = false;
+
+    function cancel() {
+        const previous = pending;
+
+        pending = null;
+
+        previous?.abort();
+    }
+
+    $(id).one("destroy.dt", function () {
+        closed = true;
+        cancel();
+    });
+
+    return function (request, done) {
+        if (closed) return;
+
+        cancel();
+
+        const empty = {
+            draw: request.draw,
+            recordsTotal: 0,
+            recordsFiltered: 0,
+            data: []
+        };
+
+        $(id).removeData("ceError");
+
+        // Only load students when searching
+        if (students) {
+            const term = (request.search?.value || "").trim();
+
+            if (!term) {
+                done(empty);
+                return;
+            }
+
+            request.search.value = term;
+        }
+
+        if (prepare) {
+            prepare(request);
+        }
+
+        const xhr = $.ajax({
+            url: url,
+            type: "POST",
+            dataType: "json",
+            data: request
+        });
+
+        pending = xhr;
+
+        function failed(message) {
+            const text = message || "Unable to load data.";
+
+            $(id).data("ceError", text);
+
+            done(empty);
+
+            ShowToastError(text);
+        }
+
+        return xhr.done(function (json) {
+            if (pending !== xhr) return;
+
+            if (!Array.isArray(json?.data)) {
+                failed(json?.status?.message);
+                return;
+            }
+
+            done(json);
+
+        }).fail(function (response, status) {
+            if (pending === xhr && status !== "abort") {
+                failed(response.responseJSON?.status?.message);
+            }
+
+        }).always(function () {
+            if (pending === xhr) {
+                pending = null;
+            }
+        });
+    };
+}
+
+// Shared student list for all four tabs
+function ceStudentList(id, counter, url, load, clearDetails) {
+    const table = $(id);
+
+    if (!table.length) return;
+
+    function reset() {
+        ceSelected[id] = "";
+
+        clearDetails();
+    }
+
+    reset();
+
+    ceClear(id);
+
+    table.DataTable({
         processing: true,
         serverSide: true,
         responsive: true,
+        stateSave: false,
+        searching: true,
+        pageLength: 10,
         info: false,
-        ajax: {
-            url: `/student/get-students-other-university`,
-            type: "POST",
-            error: function (xhr, status, error) {
-            }
+        searchDelay: 500,
+
+        language: {
+            searchPlaceholder: "Student ID or name",
+            emptyTable: cePrompt,
+            zeroRecords: "No students match your search."
         },
+
+        ajax: ceAjax(id, url, true),
+
         columns: [
-            {data: "studentId"},
-            {data: "studentName"},
-            {data: "sex"},
+            { data: "studentId" },
+            { data: "studentName" },
+            { data: "sex" },
             {
                 data: "dateOfBirth",
-                render: function (data, type, row) {
-                    return `${formatDate(data)}`
-                }
+                render: value => formatDate(value)
             }
         ],
-        drawCallback: function () {
-            const info = this.api().page.info();
-            $("#studentCountText").text(
-                `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
+
+        rowCallback: function (row, student) {
+            const key = String(
+                student.studentId ?? ""
+            ).trim();
+
+            $(row).toggleClass(
+                "highlight",
+                !!key && key === ceSelected[id]
             );
         },
-    })
-}
-
-tblStudentOtherUniversity.on('click', 'tbody tr', function () {
-    tblStudentOtherUniversity.find('tbody tr').removeClass('highlight');
-    $(this).addClass('highlight');
-    const table = tblStudentOtherUniversity.DataTable();
-    const data = table.row(this).data();
-    GetOtherUniversityScore(data.studentId);
-});
-
-function GetOtherUniversityScore(studentId) {
-    if (!studentId) return;
-
-    if ($.fn.DataTable.isDataTable("#tblOtherUniversityScore")) {
-        tblOtherUniversityScore.DataTable().clear().destroy();
-    }
-
-    tblOtherUniversityScore.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
-
-        paging: true,
-        pageLength: 10,
-        lengthChange: true,
-        searching: true,
-        ordering: true,
-        info: true,
-
-        ajax: {
-            url: "/scores/GetExternalScore/" + studentId,
-            type: "POST",
-            dataSrc: function (json) {
-                console.log("External score response:", json);
-                return json.data || [];
-            },
-            error: function (xhr) {
-                console.log(xhr.responseText);
-                ShowToastError("Cannot load external score.");
-            }
-        },
-
-        columns: [
-            { data: "externalScoreId", visible: false },
-            { data: "termNo" },
-            { data: "courseName" },
-            { data: "total" },
-            { data: "grade" },
-            {
-                data: null,
-                orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function () {
-                    return `
-                        <button type="button" class="btn btn-warning btn-sm btnEditExternalScore">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                    `;
-                }
-            }
-        ]
-    });
-}
-
-$(document).on("click", "#tblOtherUniversityScore .btnEditExternalScore", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const table = $("#tblOtherUniversityScore").DataTable();
-
-    let rowElement = $(this).closest("tr");
-
-    if (rowElement.hasClass("child")) {
-        rowElement = rowElement.prev();
-    }
-
-    const selectedRow = table.row(rowElement).data();
-
-    if (!selectedRow) {
-        ShowToastError("Cannot get selected score data.");
-        return;
-    }
-
-    $("#ExternalScoreModal").find(".modal-title").text("Edit External Score");
-
-    $("#externalScore_ExternalScoreId").val(selectedRow.externalScoreId);
-    $("#externalScore_StudentId").val(selectedRow.studentId);
-    $("#externalScore_TermNo").val(selectedRow.termNo);
-    $("#externalScore_CourseCode").val(selectedRow.courseCode);
-    $("#externalScore_CourseName").val(selectedRow.courseName);
-    $("#externalScore_CourseNameInKhmer").val(selectedRow.courseNameInKhmer);
-    $("#externalScore_Credit").val(selectedRow.credit);
-    $("#externalScore_Total").val(selectedRow.total);
-    $("#externalScore_Grade").val(selectedRow.grade);
-    $("#externalScore_YearStart").val(selectedRow.yearStart);
-    $("#externalScore_YearEnd").val(selectedRow.yearEnd);
-
-    $("#ExternalScoreModal").modal("show");
-});
-
-$(document).on("click", "#btnCloseExternalScore", function (e) {
-    e.preventDefault();
-
-    const formElement = $("#externalScoreForm")[0];
-
-    if (formElement) {
-        formElement.reset();
-    }
-    $("#ExternalScoreModal").modal("hide");
-});
-
-$(document).on("submit", "#externalScoreForm", function (e) {
-    e.preventDefault();
-    const formData = $("#externalScoreForm").serialize();
-    $.ajax({
-        url: "/scores/save-external-score",
-        type: "POST",
-        data: formData,
-        success: function (response) {
-            const code = response.status?.code;
-            const message = response.status?.message;
-
-            if (code === "200" || code === 200) {
-                ShowToastSuccess(message || "Updated successfully!");
-
-                $("#ExternalScoreModal").modal("hide");
-
-                const studentId = $("#externalScore_StudentId").val();
-                GetOtherUniversityScore(studentId);
-            } else {
-                ShowToastError(message || "Update failed.");
-            }
-        },
-        error: function (xhr) {
-            ShowToastError("Server error.");
-        }
-    });
-});
-
-//====2-StudentReExam
-function fetchStudentReExam() {
-    if ($.fn.DataTable.isDataTable("#tblStudentReExam")) {
-        tblStudentReExam.DataTable().clear().destroy();
-    }
-    tblStudentReExam.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
-        paging: true,
-        pageLength: 10,
-        lengthChange: true,
-        pagingType: "simple_numbers",
-        searching: true,
-        ordering: true,
-        info: false,
-
-        ajax: {
-            url: "/student/get-all-student-re-exam-payment",
-            type: "POST",
-            error: function (xhr) {
-                ShowToastError("Cannot load re-exam students.");
-            }
-        },
-
-        columns: [
-            {data: "studentId"},
-            {data: "studentName"},
-            {data: "sex"},
-            {
-                data: "dateOfBirth",
-                render: function (data) {
-                    return formatDate(data);
-                }
-            }
-        ],
 
         drawCallback: function () {
-            const info = this.api().page.info();
+            const api = this.api();
 
-            if (info.recordsDisplay === 0) {
-                $("#studentReExamCountText").text("Showing 0 to 0 of 0");
-            } else {
-                $("#studentReExamCountText").text(
-                    `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
-                );
+            const info = api.page.info();
+
+            const body = $(api.table().body());
+
+            // Clear previous details when student disappears
+            if (
+                ceSelected[id] &&
+                !body.find("tr.highlight").length
+            ) {
+                reset();
             }
 
-            this.api().columns.adjust();
+            const message = api.search().trim()
+                ? "No students match your search."
+                : cePrompt;
+
+            body.find("td.dataTables_empty, td.dt-empty")
+                .text(table.data("ceError") || message);
+
+            // Update student count
+            const first = info.end ? info.start + 1 : 0;
+
+            $(counter).text(
+                "Showing " + first +
+                " to " + info.end +
+                " of " + info.recordsDisplay
+            );
         },
 
         initComplete: function () {
-            this.api().columns.adjust();
+            const api = this.api();
+
+            const input = $(api.table().container())
+                .find('input[type="search"]');
+
+            // Immediately clear results when search is empty
+            input.on("input.ce search.ce", function () {
+                if (!this.value.trim() && api.search()) {
+                    api.search("").draw();
+                }
+            });
         }
     });
+
+    // Student row selection
+    table.off("click.ceStudent")
+        .on("click.ceStudent", "tbody tr", function () {
+            const student = ceRow(id, this);
+
+            const key = String(
+                student?.studentId ?? ""
+            ).trim();
+
+            if (!key) return;
+
+            clearDetails();
+
+            ceSelected[id] = key;
+
+            ceHighlight(id, this);
+
+            load(key);
+        });
 }
 
+// Shared detail DataTable
+function ceDetails(id, url, columns, options = {}, prepare = null) {
+    if (
+        $.fn.DataTable.isDataTable(id) &&
+        $(id).data("ceUrl") === url
+    ) {
+        $(id).DataTable().ajax.reload();
+        return;
+    }
 
-tblStudentReExam.on('click', 'tbody tr', function () {
-    tblStudentReExam.find('tbody tr').removeClass('highlight');
-    $(this).addClass('highlight');
-    const table = tblStudentReExam.DataTable();
-    const data = table.row(this).data();
-    GetReExamPayment(data.studentId);
-});
+    ceClear(id);
 
-function GetReExamPayment(studentId) {
-    if (!studentId) return;
-    tblInvoice.DataTable().clear().destroy();
-    tblInvoice.DataTable({
+    $(id).data("ceUrl", url).DataTable({
         processing: true,
         serverSide: true,
         responsive: true,
-        ajax: {
-            url: `/payment/get-student-re-exam-payments/${studentId}`,
-            type: "POST",
-            dataSrc: function (json) {
-                return json.data;
-            }
-        },
-        columns: [
-            {data: "invoiceNo"},
-            {
-                data: "invoiceDate",
-                render: function (data, type, row) {
-                    return `${formatDate(data)}`
-                }
-            },
-            {data: "paid"},
-            {data: "note"}
-        ]
+        stateSave: false,
+
+        ajax: ceAjax(id, url, false, prepare),
+
+        columns: columns,
+
+        ...options
     });
 }
 
-tblInvoice.on("click", "tbody tr", function () {
-    const table = tblInvoice.DataTable();
-    const data = table.row(this).data();
-    if (!data) return;
-    tblInvoice.find("tbody tr").removeClass("highlight");
-    $(this).addClass("highlight");
-    // Set payment id to hidden input for save
-    $("#reExamPaymentDetail_StudentReexamPaymentId").val(data.studentReExamPaymentId);
-    // Load detail table
-    GetReExamPaymentDetail(data.studentReExamPaymentId);
-});
+// Shared action buttons
+function ceActions(buttonClass, allowDelete = false) {
+    return {
+        data: null,
+        orderable: false,
+        searchable: false,
+        className: "text-center",
 
-function GetReExamPaymentDetail(studentReExamPaymentId) {
-    if (!studentReExamPaymentId) return;
-    tblReExamPaymentDetail.DataTable().clear().destroy();
-    tblReExamPaymentDetail.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
+        render: function () {
+            const icon = allowDelete
+                ? "fas fa-edit"
+                : "fa-solid fa-pen-to-square";
 
-        ajax: {
-            url: `/payment/get-student-re-exam-payments-detail/${studentReExamPaymentId}`,
-            type: "POST",
-            dataSrc: function (json) {
-                return json.data;
+            let html =
+                '<button type="button" class="btn btn-warning btn-sm ' +
+                buttonClass + '">' +
+                '<i class="' + icon + '"></i>' +
+                '</button>';
+
+            if (allowDelete) {
+                html +=
+                    ' <button type="button" ' +
+                    'class="btn btn-danger btn-sm btnDeleteReExamPaymentDetail">' +
+                    '<i class="fa-solid fa-trash"></i>' +
+                    '</button>';
             }
-        },
-        columns: [
-            {data: "courseFullName"},
-            {data: "termNo"},
-            {data: "time"},
-            {
-                data: null,
-                orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function () {
-                    return `
-                    <button type="button" class="btn btn-warning btn-sm btnEditReExamPaymentDetail">
-                        <i class="fas fa-edit"></i>
-                    </button>
-                    <button type="button" class="btn btn-danger btn-sm btnDeleteReExamPaymentDetail">
-                        <i class="fa-solid fa-trash"></i>
-                    </button>
-                `;
-                }
-            }
-        ]
-    });
-    // show edit modal
-    $(document).on("click", "#tblReExamPaymentDetail .btnEditReExamPaymentDetail", function () {
-        const table = $("#tblReExamPaymentDetail").DataTable();
-        let rowElement = $(this).closest("tr");
-        if (rowElement.hasClass("child")) {
-            rowElement = rowElement.prev();
+
+            return html;
         }
-        const selectedRow = table.row(rowElement).data();
-        if (!selectedRow) {
-            ShowToastError("Cannot get selected data.");
+    };
+}
+
+// Shared close modal
+function ceClose(button, form, modal) {
+    $(document).on("click", button, function (e) {
+        e.preventDefault();
+
+        $(form)[0]?.reset();
+
+        $(modal).modal("hide");
+    });
+}
+
+// Shared save function
+function ceSave(form, url, onSuccess, validate = null) {
+    $(document).on("submit", form, function (e) {
+        e.preventDefault();
+
+        const current = $(this);
+
+        if (
+            current.data("saving") ||
+            (validate && !validate())
+        ) {
             return;
         }
-        $("#editReExamPaymentDetail_CourseId").html($("#reExamPaymentDetail_CourseId").html());
-        $("#editReExamPaymentDetail_StudentReexamPaymentDetailId")
-            .val(selectedRow.studentReexamPaymentDetailId);
-        $("#editReExamPaymentDetail_StudentReexamPaymentId")
-            .val(selectedRow.studentReexamPaymentId);
-        $("#editReExamPaymentDetail_CourseId")
-            .val(selectedRow.courseId)
-            .trigger("change");
-        $("#editReExamPaymentDetail_TermNo").val(selectedRow.termNo);
-        $("#editReExamPaymentDetail_Time").val(selectedRow.time);
-        $("#ReExamPaymentDetailModal").modal("show");
-    });
-    // close edit modal
-    $(document).on("click", "#btnCloseEditReExamPaymentDetail", function (e) {
-        e.preventDefault();
 
-        $("#editReExamPaymentDetailForm")[0].reset();
-        $("#ReExamPaymentDetailModal").modal("hide");
-    });
-    // update
-    $(document).on("submit", "#editReExamPaymentDetailForm", function (e) {
-        e.preventDefault();
+        const data = current.serialize();
 
-        const formData = $("#editReExamPaymentDetailForm").serialize();
-        const paymentId = $("#editReExamPaymentDetail_StudentReexamPaymentId").val();
+        const buttons = current.find(":submit").add(
+            $("button[form='" + this.id + "']")
+        ).filter(":enabled");
+
+        current.data("saving", true);
+
+        buttons.prop("disabled", true);
 
         $.ajax({
-            url: "/payment/save-re-exam-payment-detail",
+            url: url,
             type: "POST",
-            data: formData,
-            success: function (response) {
-                const code = response.status?.code;
-                const message = response.status?.message;
+            data: data
 
-                if (code === "200" || code === 200) {
-                    ShowToastSuccess(message || "Updated successfully!");
+        }).done(function (res) {
+            if (String(res.status?.code) === "200") {
+                ShowToastSuccess(
+                    res.status.message || "Saved successfully!"
+                );
 
-                    $("#ReExamPaymentDetailModal").modal("hide");
-                    GetReExamPaymentDetail(paymentId);
-                } else {
-                    ShowToastError(message || "Update failed.");
+                if (current.serialize() === data) {
+                    onSuccess();
                 }
-            },
-            error: function (xhr) {
-                ShowToastError("Server error.");
+            } else {
+                ShowToastError(
+                    res.status?.message || "Save failed."
+                );
             }
+
+        }).fail(function (xhr) {
+            ShowToastError(
+                xhr.responseJSON?.status?.message ||
+                "Server error."
+            );
+
+        }).always(function () {
+            current.removeData("saving");
+
+            buttons.prop("disabled", false);
         });
     });
 }
 
-//delete
-$(document)
-    .off("click", "#tblReExamPaymentDetail .btnDeleteReExamPaymentDetail")
-    .on("click", "#tblReExamPaymentDetail .btnDeleteReExamPaymentDetail", function (e) {
+//==================================================
+// TAB 1 - Other University Students
+//==================================================
+
+function fetchStudentOtherUniversity() {
+    ceStudentList(
+        "#tblStudentOtherUniversity",
+        "#studentCountText",
+        "/student/get-students-other-university",
+        GetOtherUniversityScore,
+        clearOtherUniversityScores
+    );
+}
+
+function clearOtherUniversityScores() {
+    ceSelected["#tblStudentOtherUniversity"] = "";
+
+    ceClear("#tblOtherUniversityScore");
+}
+
+function GetOtherUniversityScore(studentId) {
+    if (
+        !studentId ||
+        studentId !== ceSelected["#tblStudentOtherUniversity"]
+    ) {
+        return;
+    }
+
+    ceDetails(
+        "#tblOtherUniversityScore",
+
+        "/scores/GetExternalScore/" +
+        encodeURIComponent(studentId),
+
+        [
+            {
+                data: "externalScoreId",
+                visible: false
+            },
+            { data: "termNo" },
+            { data: "courseName" },
+            { data: "total" },
+            { data: "grade" },
+
+            ceActions("btnEditExternalScore")
+        ]
+    );
+}
+
+// Edit external score
+$(document).on(
+    "click",
+    "#tblOtherUniversityScore .btnEditExternalScore",
+    function (e) {
         e.preventDefault();
-        e.stopPropagation();
-        const table = $("#tblReExamPaymentDetail").DataTable();
-        let rowElement = $(this).closest("tr");
-        if (rowElement.hasClass("child")) {
-            rowElement = rowElement.prev();
+
+        const row = ceRow("#tblOtherUniversityScore", this);
+
+        if (!row) return;
+
+        $("#ExternalScoreModal .modal-title")
+            .text("Edit External Score");
+
+        $("#externalScore_ExternalScoreId")
+            .val(row.externalScoreId);
+
+        $("#externalScore_StudentId")
+            .val(row.studentId);
+
+        $("#externalScore_TermNo")
+            .val(row.termNo);
+
+        $("#externalScore_CourseCode")
+            .val(row.courseCode);
+
+        $("#externalScore_CourseName")
+            .val(row.courseName);
+
+        $("#externalScore_CourseNameInKhmer")
+            .val(row.courseNameInKhmer);
+
+        $("#externalScore_Credit")
+            .val(row.credit);
+
+        $("#externalScore_Total")
+            .val(row.total);
+
+        $("#externalScore_Grade")
+            .val(row.grade);
+
+        $("#externalScore_YearStart")
+            .val(row.yearStart);
+
+        $("#externalScore_YearEnd")
+            .val(row.yearEnd);
+
+        $("#ExternalScoreModal").modal("show");
+    }
+);
+
+// Close external score
+ceClose(
+    "#btnCloseExternalScore",
+    "#externalScoreForm",
+    "#ExternalScoreModal"
+);
+
+// Save external score
+ceSave(
+    "#externalScoreForm",
+    "/scores/save-external-score",
+    function () {
+        const id = $("#externalScore_StudentId").val();
+
+        $("#ExternalScoreModal").modal("hide");
+
+        GetOtherUniversityScore(id);
+    }
+);
+
+//==================================================
+// TAB 2 - Student Re-Exam
+//==================================================
+
+const cePaymentId =
+    "#reExamPaymentDetail_StudentReexamPaymentId";
+
+function ceResetSubject() {
+    $("#reExamPaymentDetail_CourseId")
+        .val("")
+        .trigger("change");
+
+    $("#reExamPaymentDetail_TermNo, #reExamPaymentDetail_Time")
+        .val(1);
+}
+
+// Search student only
+function fetchStudentReExam() {
+    ceStudentList(
+        "#tblStudentReExam",
+        "#studentReExamCountText",
+        "/student/get-all-student-re-exam-payment",
+
+        GetReExamPayment,
+
+        function () {
+            ceClear("#tblReExamPaymentDetail");
+
+            ceClear("#tblInvoice");
+
+            $(cePaymentId).val("");
+
+            ceResetSubject();
+        }
+    );
+}
+
+// Load invoice
+function GetReExamPayment(studentId) {
+    if (!studentId) return;
+
+    ceDetails(
+        "#tblInvoice",
+
+        "/payment/get-student-re-exam-payments/" +
+        encodeURIComponent(studentId),
+
+        [
+            { data: "invoiceNo" },
+
+            {
+                data: "invoiceDate",
+                render: value => formatDate(value)
+            },
+
+            { data: "paid" },
+            { data: "note" }
+        ]
+    );
+}
+
+// Select invoice
+$("#tblInvoice").on("click", "tbody tr", function () {
+    const row = ceRow("#tblInvoice", this);
+
+    const id =
+        row?.studentReExamPaymentId ??
+        row?.studentReexamPaymentId;
+
+    if (!id) return;
+
+    ceHighlight("#tblInvoice", this);
+
+    $(cePaymentId).val(id);
+
+    GetReExamPaymentDetail(id);
+});
+
+// Load invoice details
+function GetReExamPaymentDetail(id) {
+    if (!id || String(id) !== $(cePaymentId).val()) {
+        return;
+    }
+
+    ceDetails(
+        "#tblReExamPaymentDetail",
+
+        "/payment/get-student-re-exam-payments-detail/" +
+        encodeURIComponent(id),
+
+        [
+            { data: "courseFullName" },
+            { data: "termNo" },
+            { data: "time" },
+
+            ceActions(
+                "btnEditReExamPaymentDetail",
+                true
+            )
+        ]
+    );
+}
+
+// Load course dropdown
+function GetReExamCourses() {
+    const course = $("#reExamPaymentDetail_CourseId");
+
+    course.empty().append(
+        new Option("-- Select Subject --", "")
+    );
+
+    $.post("/payment/get-courses")
+        .done(function (res) {
+            (res.data || []).forEach(function (item) {
+                course.append(
+                    new Option(
+                        item.courseFullName,
+                        item.courseId
+                    )
+                );
+            });
+
+            course.trigger("change");
+
+        }).fail(function () {
+        ShowToastError("Cannot load subject.");
+    });
+}
+
+// Edit payment detail
+$(document).on(
+    "click",
+    "#tblReExamPaymentDetail .btnEditReExamPaymentDetail",
+    function () {
+        const row = ceRow("#tblReExamPaymentDetail", this);
+
+        if (!row) return;
+
+        $("#editReExamPaymentDetail_StudentReexamPaymentDetailId")
+            .val(
+                row.studentReexamPaymentDetailId ??
+                row.studentReExamPaymentDetailId
+            );
+
+        $("#editReExamPaymentDetail_StudentReexamPaymentId")
+            .val($(cePaymentId).val());
+
+        $("#editReExamPaymentDetail_CourseId")
+            .html($("#reExamPaymentDetail_CourseId").html())
+            .val(row.courseId)
+            .trigger("change");
+
+        $("#editReExamPaymentDetail_TermNo")
+            .val(row.termNo);
+
+        $("#editReExamPaymentDetail_Time")
+            .val(row.time);
+
+        $("#ReExamPaymentDetailModal").modal("show");
+    }
+);
+
+// Close payment detail modal
+ceClose(
+    "#btnCloseEditReExamPaymentDetail",
+    "#editReExamPaymentDetailForm",
+    "#ReExamPaymentDetailModal"
+);
+
+// Update payment detail
+ceSave(
+    "#editReExamPaymentDetailForm",
+    "/payment/save-re-exam-payment-detail",
+
+    function () {
+        const id =
+            $("#editReExamPaymentDetail_StudentReexamPaymentId")
+                .val();
+
+        $("#ReExamPaymentDetailModal").modal("hide");
+
+        GetReExamPaymentDetail(id);
+    }
+);
+
+// Add payment detail
+ceSave(
+    "#reExamPaymentDetailForm",
+    "/payment/save-re-exam-payment-detail",
+
+    function () {
+        GetReExamPaymentDetail($(cePaymentId).val());
+
+        ceResetSubject();
+    },
+
+    function () {
+        const id = $(cePaymentId).val();
+
+        if (id && id !== "0") {
+            return true;
         }
 
-        const selectedRow = table.row(rowElement).data();
+        ShowToastError("Please select invoice first.");
 
-        if (!selectedRow) {
-            ShowToastError("Cannot get selected data.");
-            return;
-        }
+        return false;
+    }
+);
 
+// Delete payment detail
+$(document).on(
+    "click",
+    "#tblReExamPaymentDetail .btnDeleteReExamPaymentDetail",
+    function () {
+        const row = ceRow("#tblReExamPaymentDetail", this);
 
-        const id = selectedRow.studentReexamPaymentDetailId;
+        const id =
+            row?.studentReexamPaymentDetailId ??
+            row?.studentReExamPaymentDetailId;
+
+        const payment = $(cePaymentId).val();
 
         if (!id) {
-            ShowToastError("Cannot get detail ID.");
-            return;
+            return ShowToastError("Cannot get detail ID.");
         }
 
         if (!confirm("Are you sure you want to delete this subject?")) {
@@ -420,740 +729,440 @@ $(document)
         }
 
         $.ajax({
-            url: "/payment/delete-re-exam-payment-detail/" + id,
-            type: "DELETE",
-            success: function (response) {
-                const code = response.status?.code;
-                const message = response.status?.message;
+            url: "/payment/delete-re-exam-payment-detail/" +
+                encodeURIComponent(id),
 
-                if (code === "200" || code === 200) {
-                    ShowToastSuccess(message || "Deleted successfully!");
+            type: "DELETE"
 
-                    const paymentId = $("#reExamPaymentDetail_StudentReexamPaymentId").val();
-                    GetReExamPaymentDetail(paymentId);
-                } else {
-                    ShowToastError(message || "Delete failed.");
-                }
-            },
-            error: function (xhr) {
-                ShowToastError("Delete failed.");
+        }).done(function (res) {
+            if (String(res.status?.code) === "200") {
+                ShowToastSuccess(
+                    res.status.message || "Deleted successfully!"
+                );
+
+                GetReExamPaymentDetail(payment);
+            } else {
+                ShowToastError(
+                    res.status?.message || "Delete failed."
+                );
             }
+
+        }).fail(function () {
+            ShowToastError("Delete failed.");
         });
-    });
-// load select Course full name
-$(document).ready(function () {
-    GetReExamCourses();
-});
+    }
+);
 
-function GetReExamCourses() {
-    const cboCourse = $("#reExamPaymentDetail_CourseId");
+//==================================================
+// TAB 3 - Student Re-Exam History
+//==================================================
 
-    cboCourse.empty();
-    cboCourse.append(`<option value="">-- Select Subject --</option>`);
+function fetchStudentReExamHistory() {
+    ceStudentList(
+        "#tblExamScoreHistory",
+        "#studentReExamHistoryCountText",
+        "/student/get-all-student-re-exam-history",
 
-    $.ajax({
-        url: "/payment/get-courses",
-        type: "POST",
-        success: function (response) {
+        GetFailScore,
 
-            const courses = response.data || [];
+        function () {
+            ceHistoryCourse = null;
 
-            $.each(courses, function (index, item) {
-                cboCourse.append(`
-                        <option value="${item.courseId}">
-                            ${item.courseFullName}
-                        </option>
-                    `);
-            });
+            ceClear("#tblShoreHistory");
 
-            cboCourse.trigger("change");
-        },
-        error: function (xhr) {
-            ShowToastError("Cannot load subject.");
+            ceClear("#tblStudentMark");
         }
-    });
+    );
 }
 
-// save ReExam Subject
-$(document).on("submit", "#reExamPaymentDetailForm", function (e) {
-    e.preventDefault();
+// Calculate total score
+function ceTotal(row) {
+    return Number(row.midTermScore || 0) +
+        Number(row.finalScore || 0);
+}
 
-    const paymentId = $("#reExamPaymentDetail_StudentReexamPaymentId").val();
+// Display grade
+function ceGrade(data, type, row) {
+    return ceTotal(row) >= 60
+        ? '<button type="button" class="btn btn-success btn-sm">Pass</button>'
+        : '<button type="button" class="btn btn-danger btn-sm">Fail</button>';
+}
 
-    if (!paymentId || paymentId === "0") {
-        ShowToastError("Please select invoice first.");
+// Shared mark columns
+function ceMarks() {
+    const score = value => Number(value || 0).toFixed(2);
+
+    return [
+        { data: "termNo" },
+        { data: "courseFullName" },
+
+        {
+            data: "midTermScore",
+            render: score
+        },
+
+        {
+            data: "finalScore",
+            render: score
+        },
+
+        {
+            data: null,
+
+            render: function (data, type, row) {
+                return ceTotal(row).toFixed(2);
+            }
+        },
+
+        {
+            data: null,
+            render: ceGrade
+        }
+    ];
+}
+
+const ceWide = {
+    responsive: false,
+    autoWidth: false,
+    scrollX: true,
+    scrollCollapse: true
+};
+
+// Load failed courses
+function GetFailScore(studentId) {
+    if (
+        !studentId ||
+        studentId !== ceSelected["#tblExamScoreHistory"]
+    ) {
         return;
     }
 
-    const formData = $("#reExamPaymentDetailForm").serialize();
+    ceDetails(
+        "#tblStudentMark",
 
-    $.ajax({
-        url: "/payment/save-re-exam-payment-detail",
-        type: "POST",
-        data: formData,
-        success: function (response) {
-            const code = response.status?.code;
-            const message = response.status?.message;
+        "/scores/GetComplementFailedCourseScores/" +
+        encodeURIComponent(studentId),
 
-            if (code === "200" || code === 200) {
-                ShowToastSuccess(message || "Saved successfully!");
+        [
+            ...ceMarks(),
 
-                GetReExamPaymentDetail(paymentId);
-
-                $("#reExamPaymentDetail_CourseId").val("").trigger("change");
-                $("#reExamPaymentDetail_TermNo").val(1);
-                $("#reExamPaymentDetail_Time").val(1);
-            } else {
-                ShowToastError(message || "Save failed.");
-            }
-        },
-        error: function (xhr) {
-            const message =
-                xhr.responseJSON?.status?.message ||
-                xhr.responseJSON?.message ||
-                "Server error.";
-
-            ShowToastError(message);
-        }
-    });
-});
-
-//======3-StudentReExamHistory
-function fetchStudentReExamHistory() {
-    if ($.fn.DataTable.isDataTable("#tblExamScoreHistory")) {
-        tblExamScoreHistory.DataTable().clear().destroy();
-    }
-
-    tblExamScoreHistory.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
-
-        paging: true,
-        pageLength: 10,
-        lengthChange: true,
-        searching: true,
-        ordering: true,
-        info: false,
-
-        ajax: {
-            url: "/student/get-all-student-re-exam-history",
-            type: "POST",
-            error: function (xhr) {
-            }
-        },
-
-        columns: [
-            {data: "studentId"},
-            {data: "studentName"},
-            {data: "sex"},
-            {
-                data: "dateOfBirth",
-                render: function (data) {
-                    return formatDate(data);
-                }
-            }
+            ceActions("btnEditStudentMark")
         ],
 
-        drawCallback: function () {
-            const info = this.api().page.info();
-            if (info.recordsDisplay === 0) {
-                $("#studentReExamHistoryCountText").text("Showing 0 to 0 of 0");
-            } else {
-                $("#studentReExamHistoryCountText").text(
-                    `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
-                );
-            }
-        }
-    });
+        ceWide
+    );
 }
 
-tblExamScoreHistory.on('click', 'tbody tr', function () {
-    tblExamScoreHistory.find('tbody tr').removeClass('highlight');
-    $(this).addClass('highlight');
-    const table = tblExamScoreHistory.DataTable();
-    const data = table.row(this).data();
-    GetFailScore(data.studentId);
+// Select student mark
+$("#tblStudentMark").on("click", "tbody tr", function () {
+    const row = ceRow("#tblStudentMark", this);
+
+    if (!row?.courseId) return;
+
+    ceHighlight("#tblStudentMark", this);
+
+    GetScoreHistory(
+        ceSelected["#tblExamScoreHistory"],
+        row.courseId
+    );
 });
 
-//const tblStudentMark = $("#tblStudentMark");
-function GetFailScore(studentId) {
-    if (!studentId) return;
-
-    if ($.fn.DataTable.isDataTable("#tblStudentMark")) {
-        $("#tblStudentMark").DataTable().clear().destroy();
-    }
-
-    $("#tblStudentMark").DataTable({
-        processing: true,
-        serverSide: true,
-
-        responsive: false,
-        autoWidth: false,
-        scrollX: true,
-        scrollCollapse: true,
-
-        paging: true,
-        searching: true,
-        ordering: true,
-        info: true,
-
-        ajax: {
-            url: "/scores/GetComplementFailedCourseScores/" + studentId,
-            type: "POST",
-            dataSrc: function (json) {
-                return json.data || [];
-            },
-            error: function (xhr) {
-                ShowToastError("Cannot load student mark.");
-            }
-        },
-
-        columns: [
-            {data: "termNo"},
-            {data: "courseFullName"},
-            {
-                data: "midTermScore",
-                render: function (data) {
-                    if (data === null || data === undefined) return "0.00";
-                    return Number(data).toFixed(2);
-                }
-            },
-            {
-                data: "finalScore",
-                render: function (data) {
-                    if (data === null || data === undefined) return "0.00";
-                    return Number(data).toFixed(2);
-                }
-            },
-            {
-                data: null,
-                render: function (data, type, row) {
-                    const totalScore =
-                        Number(row.midTermScore || 0) +
-                        Number(row.finalScore || 0);
-
-                    return totalScore.toFixed(2);
-                }
-            },
-            {
-                data: null,
-                render: function (data, type, row) {
-                    const totalScore =
-                        Number(row.midTermScore || 0) +
-                        Number(row.finalScore || 0);
-
-                    if (totalScore >= 60) {
-                        return `<button type="button" class="btn btn-success btn-sm">Pass</button>`;
-                    }
-
-                    return `<button type="button" class="btn btn-danger btn-sm">Fail</button>`;
-                }
-            },
-            {
-                data: null,
-                orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function () {
-                    return `
-                            <button type="button" class="btn btn-warning btn-sm btnEditStudentMark">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                        `;
-                }
-            }
-        ],
-
-        initComplete: function () {
-            this.api().columns.adjust();
-        },
-
-        drawCallback: function () {
-            this.api().columns.adjust();
-        }
-    });
-}
-
-$(document).ready(function () {
-
-    // 1. ROW SELECTION & HISTORY HIGHLIGHT HANDLER
-    $("#tblStudentMark")
-        .off("click", "tbody tr")
-        .on("click", "tbody tr", function () {
-            const table = $("#tblStudentMark").DataTable();
-            const data = table.row(this).data();
-
-            if (!data) return;
-
-            $("#tblStudentMark tbody tr").removeClass("highlight");
-            $(this).addClass("highlight");
-            
-
-            if (typeof GetScoreHistory === "function") {
-                GetScoreHistory(data.studentId, data.courseId);
-            }
-        });
-
-    // 2. EDIT BUTTON CLICK HANDLER (Consolidated with data fixes)
-    $(document)
-        .off("click", "#tblStudentMark .btnEditStudentMark")
-        .on("click", "#tblStudentMark .btnEditStudentMark", function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const table = $("#tblStudentMark").DataTable();
-            let rowElement = $(this).closest("tr");
-
-            // Handle responsive layout child rows if necessary
-            if (rowElement.hasClass("child")) {
-                rowElement = rowElement.prev();
-            }
-
-            const selectedRow = table.row(rowElement).data();
-
-            if (!selectedRow) {
-                ShowToastError("Cannot get selected mark data.");
-                return;
-            }
-            
-
-            // FIX: Use 'scoreId' directly from your DataTables dataset object
-            const targetScoreId = selectedRow.scoreId;
-
-            // Safely map values into the form inputs
-            $("#studentMark_ComplementFailedCourseScoreId").val(targetScoreId);
-            $("#studentMark_StudentId").val(selectedRow.studentId);
-            $("#studentMark_CourseId").val(selectedRow.courseId);
-            $("#studentMark_TermNo").val(selectedRow.termNo);
-
-            // Map presentation items
-            $("#studentMark_CourseName").val(selectedRow.courseFullName);
-            $("#studentMark_TermNoDisplay").val(selectedRow.termNo);
-            $("#studentMark_MidTermScore").val(selectedRow.midTermScore);
-            $("#studentMark_FinalScore").val(selectedRow.finalScore);
-            
-
-            $("#StudentMarkModal").modal("show");
-        });
-
-    // 3. MODAL CLOSE & RESET HANDLER
-    $(document)
-        .off("click", "#btnCloseStudentMark")
-        .on("click", "#btnCloseStudentMark", function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const formElement = $("#studentMarkForm")[0];
-            if (formElement) {
-                formElement.reset();
-            }
-
-            $("#StudentMarkModal").modal("hide");
-        });
-
-    // 4. AJAX FORM SUBMISSION HANDLER
-    $(document)
-        .off("submit", "#studentMarkForm")
-        .on("submit", "#studentMarkForm", function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const form = $(this);
-
-            // FIX: Selects submit button via attribute because it sits outside the <form> tags
-            const btn = $("button[form='studentMarkForm']");
-
-            if (btn.prop("disabled")) return false;
-
-            btn.prop("disabled", true);
-
-            $.ajax({
-                url: "/scores/save-complement-failed-course-score",
-                type: "POST",
-                data: form.serialize(),
-                success: function (response) {
-                    const code = response.status?.code;
-                    const message = response.status?.message;
-
-                    if (code === "200" || code === 200) {
-                        ShowToastSuccess(message || "Updated successfully!");
-
-                        $("#StudentMarkModal").modal("hide");
-
-                        const studentId = $("#studentMark_StudentId").val();
-                        const courseId = $("#studentMark_CourseId").val();
-
-                        // Call external update routines if they exist
-                        if (typeof GetFailScore === "function") GetFailScore(studentId);
-                        if (typeof GetScoreHistory === "function") GetScoreHistory(studentId, courseId);
-                    } else {
-                        ShowToastError(message || "Update failed.");
-                    }
-                },
-                error: function (xhr) {
-                    ShowToastError("Server error.");
-                },
-                complete: function () {
-                    btn.prop("disabled", false);
-                }
-            });
-
-            return false;
-        });
-});
-
-const tblShoreHistory = $("#tblShoreHistory");
-
+// Load score history
 function GetScoreHistory(studentId, courseId) {
-    if (!studentId || !courseId) return;
-
-    if ($.fn.DataTable.isDataTable("#tblShoreHistory")) {
-        tblShoreHistory.DataTable().clear().destroy();
+    if (
+        !studentId ||
+        !courseId ||
+        studentId !== ceSelected["#tblExamScoreHistory"]
+    ) {
+        return;
     }
 
-    tblShoreHistory.DataTable({
-        processing: true,
-        serverSide: true,
+    ceHistoryCourse = String(courseId);
 
-        responsive: false,
-        autoWidth: false,
-        scrollX: true,
-        scrollCollapse: true,
+    ceDetails(
+        "#tblShoreHistory",
 
-        paging: false,
-        searching: false,
-        lengthChange: false,
-        info: false,
-        ordering: false,
+        "/scores/get-score-history/" +
+        encodeURIComponent(studentId) + "/" +
+        encodeURIComponent(courseId),
 
-        ajax: {
-            url: "/scores/get-score-history/" + studentId + "/" + courseId,
-            type: "POST",
-            data: function (d) {
-                d.start = 0;
-                d.length = 1000;
-                d["search[value]"] = "";
-            },
-            dataSrc: function (json) {
-                return json.data || [];
-            },
-            error: function (xhr) {
-                ShowToastError("Cannot load score history.");
-            }
-        },
+        [
+            ...ceMarks(),
 
-        columns: [
-            {data: "termNo"},
-            {data: "courseFullName"},
-            {
-                data: "midTermScore",
-                render: function (data) {
-                    return Number(data || 0).toFixed(2);
-                }
-            },
-            {
-                data: "finalScore",
-                render: function (data) {
-                    return Number(data || 0).toFixed(2);
-                }
-            },
-            {
-                data: null,
-                render: function (data, type, row) {
-                    const total =
-                        Number(row.midTermScore || 0) +
-                        Number(row.finalScore || 0);
-
-                    return total.toFixed(2);
-                }
-            },
-            {
-                data: null,
-                render: function (data, type, row) {
-                    const total =
-                        Number(row.midTermScore || 0) +
-                        Number(row.finalScore || 0);
-
-                    return total >= 60
-                        ? `<button type="button" class="btn btn-success btn-sm">Pass</button>`
-                        : `<button type="button" class="btn btn-danger btn-sm">Fail</button>`;
-                }
-            },
             {
                 data: "time",
-                render: function (data) {
-                    return data || "";
-                }
+                render: value => value || ""
             },
-            {
-                data: null,
-                orderable: false,
-                searchable: false,
-                className: "text-center",
-                render: function () {
-                    return `
-                    <button type="button" class="btn btn-warning btn-sm btnEditScoreHistory">
-                        <i class="fa-solid fa-pen-to-square"></i>
-                    </button>
-                `;
-                }
-            }
+
+            ceActions("btnEditScoreHistory")
         ],
 
-        initComplete: function () {
-            this.api().columns.adjust();
+        {
+            ...ceWide,
+
+            paging: false,
+            searching: false,
+            lengthChange: false,
+            info: false,
+            ordering: false
         },
 
-        drawCallback: function () {
-            this.api().columns.adjust();
+        function (request) {
+            request.start = 0;
+
+            request.length = 1000;
+
+            request.search.value = "";
         }
-    });
+    );
 }
 
-$(document)
-    .off("click", "#tblShoreHistory .btnEditScoreHistory")
-    .on("click", "#tblShoreHistory .btnEditScoreHistory", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
+// Fill score modal
+function ceFillMark(prefix, row) {
+    $(prefix + "StudentId").val(
+        row.studentId ??
+        ceSelected["#tblExamScoreHistory"]
+    );
 
-        const table = $("#tblShoreHistory").DataTable();
+    $(prefix + "CourseId")
+        .val(row.courseId);
 
-        let rowElement = $(this).closest("tr");
+    $(prefix + "TermNo")
+        .val(row.termNo);
 
-        if (rowElement.hasClass("child")) {
-            rowElement = rowElement.prev();
+    $(prefix + "CourseName")
+        .val(row.courseFullName || row.courseId);
+
+    $(prefix + "TermNoDisplay")
+        .val(row.termNo);
+
+    $(prefix + "MidTermScore")
+        .val(row.midTermScore);
+
+    $(prefix + "FinalScore")
+        .val(row.finalScore);
+}
+
+// Edit student mark
+$(document).on(
+    "click",
+    "#tblStudentMark .btnEditStudentMark",
+    function () {
+        const row = ceRow("#tblStudentMark", this);
+
+        if (!row) return;
+
+        $("#studentMark_ComplementFailedCourseScoreId")
+            .val(row.scoreId);
+
+        ceFillMark("#studentMark_", row);
+
+        $("#StudentMarkModal").modal("show");
+    }
+);
+
+// Close student mark
+ceClose(
+    "#btnCloseStudentMark",
+    "#studentMarkForm",
+    "#StudentMarkModal"
+);
+
+// Save student mark
+ceSave(
+    "#studentMarkForm",
+    "/scores/save-complement-failed-course-score",
+
+    function () {
+        const student = $("#studentMark_StudentId").val();
+
+        const course = $("#studentMark_CourseId").val();
+
+        $("#StudentMarkModal").modal("hide");
+
+        GetFailScore(student);
+
+        if (course === ceHistoryCourse) {
+            GetScoreHistory(student, course);
+        }
+    }
+);
+
+// Edit score history
+$(document).on(
+    "click",
+    "#tblShoreHistory .btnEditScoreHistory",
+    function () {
+        const row = ceRow("#tblShoreHistory", this);
+
+        const id =
+            row?.scoreHistoryId ||
+            row?.ScoreHistoryId;
+
+        if (!id || Number(id) <= 0) {
+            return ShowToastError(
+                "Cannot get Score History ID."
+            );
         }
 
-        const selectedRow = table.row(rowElement).data();
+        $("#scoreHistory_ScoreHistoryId")
+            .val(id);
 
-        if (!selectedRow) {
-            ShowToastError("Cannot get selected score history data.");
-            return;
-        }
+        $("#scoreHistory_Time")
+            .val(row.time || 1);
 
-        const scoreHistoryId =
-            selectedRow.scoreHistoryId ||
-            selectedRow.ScoreHistoryId ||
-            0;
-
-        if (Number(scoreHistoryId) <= 0) {
-            ShowToastError("Cannot get Score History ID.");
-            return;
-        }
-
-        $("#scoreHistory_ScoreHistoryId").val(scoreHistoryId);
-        $("#scoreHistory_StudentId").val(selectedRow.studentId);
-        $("#scoreHistory_CourseId").val(selectedRow.courseId);
-        $("#scoreHistory_TermNo").val(selectedRow.termNo);
-        $("#scoreHistory_Time").val(selectedRow.time || 1);
-
-        $("#scoreHistory_CourseName").val(selectedRow.courseFullName || selectedRow.courseId);
-        $("#scoreHistory_TermNoDisplay").val(selectedRow.termNo);
-
-        $("#scoreHistory_MidTermScore").val(selectedRow.midTermScore);
-        $("#scoreHistory_FinalScore").val(selectedRow.finalScore);
+        ceFillMark("#scoreHistory_", row);
 
         $("#ScoreHistoryModal").modal("show");
-    });
+    }
+);
 
-$(document)
-    .off("submit", "#scoreHistoryForm")
-    .on("submit", "#scoreHistoryForm", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
+// Close score history
+ceClose(
+    "#btnCloseScoreHistory",
+    "#scoreHistoryForm",
+    "#ScoreHistoryModal"
+);
 
-        const form = $(this);
-        const btn = $("button[form='scoreHistoryForm']");
+// Save score history
+ceSave(
+    "#scoreHistoryForm",
+    "/scores/save/score-history",
 
-        if (btn.prop("disabled")) return false;
+    function () {
+        const student = $("#scoreHistory_StudentId").val();
 
-        btn.prop("disabled", true);
-
-        $.ajax({
-            url: "/scores/save/score-history",
-            type: "POST",
-            data: form.serialize(),
-
-            success: function (response) {
-                const code = response.status?.code;
-                const message = response.status?.message;
-
-                if (code === "200" || code === 200) {
-                    ShowToastSuccess(message || "Score history updated successfully!");
-
-                    const studentId = $("#scoreHistory_StudentId").val();
-                    const courseId = $("#scoreHistory_CourseId").val();
-
-                    $("#ScoreHistoryModal").modal("hide");
-
-                    GetScoreHistory(studentId, courseId);
-                } else {
-                    ShowToastError(message || "Update failed.");
-                }
-            },
-
-            error: function (xhr) {
-
-                const message =
-                    xhr.responseJSON?.status?.message ||
-                    xhr.responseJSON?.message ||
-                    "Server error.";
-
-                ShowToastError(message);
-            },
-
-            complete: function () {
-                btn.prop("disabled", false);
-            }
-        });
-
-        return false;
-    });
-
-$(document)
-    .off("click", "#btnCloseScoreHistory")
-    .on("click", "#btnCloseScoreHistory", function (e) {
-        e.preventDefault();
-
-        const form = $("#scoreHistoryForm")[0];
-
-        if (form) {
-            form.reset();
-        }
+        const course = $("#scoreHistory_CourseId").val();
 
         $("#ScoreHistoryModal").modal("hide");
-    });
 
-//=====4-ComplementationScore
-const tblComplementationScore = $("#tblComplementationScore");
-const tblComplementationStudent = $("#tblComplementationStudent");
-
-
-$("#rangeButtons").on("click", "button", function (e) {
-    // remove active style from all buttons
-    $("#rangeButtons").find("button").removeClass("btn-primary").addClass("btn-outline-primary");
-    // add active style to clicked button
-    $(this).removeClass("btn-outline-primary").addClass("btn-primary");
-    fetchStudentComplementation($(this).val());
-});
-
-function fetchStudentComplementation(id) {
-    let url = "/student/GetAllComplementSemesterStudents";
-
-    if (parseInt(id) === 2) {
-        url = "/student/GetAllComplementOrientedCourseStudents";
-    } else if (parseInt(id) === 3) {
-        url = "/student/GetAllComplementFailedCourseStudents";
-    }
-
-    if ($.fn.DataTable.isDataTable("#tblComplementationScore")) {
-        tblComplementationScore.DataTable().clear().destroy();
-    }
-
-    if ($.fn.DataTable.isDataTable("#tblComplementationStudent")) {
-        tblComplementationStudent.DataTable().clear().destroy();
-    }
-
-    tblComplementationStudent.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
-
-        paging: true,
-        pageLength: 10,
-        lengthChange: true,
-        searching: true,
-        ordering: true,
-        info: false,
-
-        ajax: {
-            url: url,
-            type: "POST",
-            error: function (xhr) {
-            }
-        },
-
-        columns: [
-            {data: "studentId"},
-            {data: "studentName"},
-            {data: "sex"},
-            {
-                data: "dateOfBirth",
-                render: function (data) {
-                    return formatDate(data);
-                }
-            }
-        ],
-
-        drawCallback: function () {
-            const info = this.api().page.info();
-
-            if (info.recordsDisplay === 0) {
-                $("#studentComplementationCountText").text("Showing 0 to 0 of 0");
-            } else {
-                $("#studentComplementationCountText").text(
-                    `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay}`
-                );
-            }
+        if (course === ceHistoryCourse) {
+            GetScoreHistory(student, course);
         }
-    });
+    }
+);
+
+//==================================================
+// TAB 4 - Complementation
+//==================================================
+
+// Determine selected range
+function ceRange(id) {
+    if (Number(id) === 2) {
+        return "ComplementOrientedCourse";
+    }
+
+    if (Number(id) === 3) {
+        return "ComplementFailedCourse";
+    }
+
+    return "ComplementSemester";
 }
 
-tblComplementationStudent.on('click', 'tbody tr', function () {
-    tblComplementationStudent.find('tbody tr').removeClass('highlight');
-    $(this).addClass('highlight');
-    const table = tblComplementationStudent.DataTable();
-    const data = table.row(this).data();
+// Search complementation students
+function fetchStudentComplementation(id) {
+    ceStudentList(
+        "#tblComplementationStudent",
 
-    const buttons = document.querySelectorAll('#rangeButtons .btn');
-    buttons.forEach(button => {
-        if (button.classList.contains('btn-primary')) {
-            GetComplementScore(button.value, data.studentId);
-        }
-    });
-});
+        "#studentComplementationCountText",
 
-function GetComplementScore(id, studentId) {
-    let url = "/scores/GetComplementSemesterScores";
-    if (parseInt(id) === 2) {
-        url = "/scores/GetComplementOrientedCourseScores";
-    } else if (parseInt(id) === 3) {
-        url = "/scores/GetComplementFailedCourseScores";
-    }
+        "/student/GetAll" +
+        ceRange(id) +
+        "Students",
 
-    tblComplementationScore.DataTable().clear().destroy();
-    tblComplementationScore.DataTable({
-        processing: true,
-        serverSide: true,
-        responsive: true,
-        ajax: {
-            url: `${url}/${studentId}`,
-            type: "POST",
-            dataSrc: function (json) {
-                return json.data;
-            }
+        function (studentId) {
+            GetComplementScore(id, studentId);
         },
-        columns: [
-            {data: "termNo"},
-            {data: "courseFullName"},
-            {
-                data: "midTermScore",
-            },
-            {
-                data: "finalScore",
-            },
+
+        function () {
+            ceClear("#tblComplementationScore");
+        }
+    );
+}
+
+// Load complementation scores
+function GetComplementScore(id, studentId) {
+    if (!studentId) return;
+
+    ceDetails(
+        "#tblComplementationScore",
+
+        "/scores/Get" +
+        ceRange(id) +
+        "Scores/" +
+        encodeURIComponent(studentId),
+
+        [
+            { data: "termNo" },
+
+            { data: "courseFullName" },
+
+            { data: "midTermScore" },
+
+            { data: "finalScore" },
+
             {
                 data: null,
-                render: function (data, type, row) {
-                    const totalScore = (row.midTermScore || 0) + (row.finalScore || 0);
-                    if (totalScore >= 60) {
-                        return `<button class="btn btn-success btn-sm">Pass</button>`;
-                    } else {
-                        return `<button class="btn btn-danger btn-sm">Fail</button>`;
-                    }
-                }
+                render: ceGrade
             }
-        ],
-    });
+        ]
+    );
 }
+
+// Range buttons
+$("#rangeButtons").on("click", "button", function (e) {
+    e.preventDefault();
+
+    $("#rangeButtons button")
+        .removeClass("btn-primary")
+        .addClass("btn-outline-primary");
+
+    $(this)
+        .removeClass("btn-outline-primary")
+        .addClass("btn-primary");
+
+    fetchStudentComplementation(this.value);
+});
+
+//==================================================
+// Initialize all four tabs
+//==================================================
+
+$(function () {
+    fetchStudentOtherUniversity();
+
+    fetchStudentReExam();
+
+    fetchStudentReExamHistory();
+
+    fetchStudentComplementation(
+        $("#rangeButtons .btn-primary").val() || 1
+    );
+
+    GetReExamCourses();
+
+    // Adjust table columns when switching tabs
+    $("#custom-tabs-four-tab").on(
+        "shown.bs.tab",
+        "a",
+        function () {
+            const panel = document.getElementById(
+                this.getAttribute("aria-controls")
+            );
+
+            $(panel).find("table").each(function () {
+                if (!$.fn.DataTable.isDataTable(this)) {
+                    return;
+                }
+
+                const api = $(this).DataTable();
+
+                api.columns.adjust();
+
+                if (api.responsive) {
+                    api.responsive.recalc();
+                }
+            });
+        }
+    );
+});
