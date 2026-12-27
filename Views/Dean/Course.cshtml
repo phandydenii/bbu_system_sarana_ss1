@@ -5,6 +5,20 @@
     ViewData["Action"] = "DeanCourse";
     ViewData["HideHeader"] = true;
 }
+
+<style>
+    #tblCourse {
+        table-layout: fixed;
+    }
+
+    #tblCourse thead th,
+    #tblCourse tbody td.course-name {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+</style>
+
 <div class="d-flex justify-content-between align-items-center pt-3 mb-3">
     <div>
         <h3 class="m-0 font-weight-bold text-dark">Dean Course Management</h3>
@@ -12,7 +26,7 @@
     </div>
 </div>
 <div class="row">
-    <div class="col-6">
+    <div class="col-12 col-lg-6">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">School</h3>
@@ -22,9 +36,7 @@
                     <thead>
                     <tr>
                         <th>id</th>
-                        @* <th>code</th> *@
                         <th>name</th>
-                        @* <th>name_khmer</th> *@
                     </tr>
                     </thead>
                     <tbody>
@@ -33,12 +45,12 @@
             </div>
         </div>
     </div>
-    <div class="col-6">
+    <div class="col-12 col-lg-6">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Courses</h3>
-                <button id="btnAssignSubject" class="btn btn-primary btn-sm float-right"><i class="fas fa-add"></i>
-                    Assign subject
+                <button id="btnAssignSubject" class="btn btn-primary btn-sm float-right" disabled>
+                    <i class="fas fa-add"></i> Assign subject
                 </button>
             </div>
             <div class="card-body">
@@ -46,7 +58,6 @@
                     <thead>
                     <tr>
                         <th>id</th>
-                        @* <th>code</th> *@
                         <th>name</th>
                         <th>name_khmer</th>
                     </tr>
@@ -70,23 +81,90 @@
         const btnAssignCourse = $("#btnAssignCourse");
         const tblAssignCourse = $("#tblAssignCourse");
         const tblCourse = $("#tblCourse");
-        $(document).ready(function () {
-            fetchSchool(); 
-            tblCourse.DataTable({responsive: true,});
-            btnAssignSubject.prop("disabled", true);
-        }); 
+        let selectedSchoolId = null;
 
-        function fetchSchool() {
-            tblSchool.DataTable({
+        // Each table owns its request so a late response cannot restore cleared rows.
+        function tableLoader(getUrl) {
+            let activeRequest = null;
+
+            return function (request, complete) {
+                const previous = activeRequest;
+                activeRequest = null;
+                previous?.abort();
+
+                const empty = { draw: request.draw, recordsTotal: 0, recordsFiltered: 0, data: [] };
+                const url = getUrl(request);
+                if (!url) {
+                    complete(empty);
+                    return;
+                }
+
+                const pending = $.ajax({ url, type: "POST", data: request, dataType: "json" });
+                activeRequest = pending;
+                return pending.done(function (response) {
+                    if (activeRequest === pending) {
+                        complete(response);
+                    }
+                }).fail(function (xhr, status) {
+                    if (activeRequest !== pending || status === "abort") {
+                        return;
+                    }
+                    complete(empty);
+                    ShowToastError(xhr.responseJSON?.status?.message || "Unable to load data.");
+                }).always(function () {
+                    if (activeRequest === pending) {
+                        activeRequest = null;
+                    }
+                });
+            };
+        }
+
+        $(document).ready(function () {
+            const courses = tblCourse.DataTable({
+                processing: true,
+                serverSide: true,
+                responsive: false,
+                autoWidth: false,
+                searchDelay: 500,
+                ajax: tableLoader(function () {
+                    return selectedSchoolId ? "/course-school/get-course-school/" + selectedSchoolId : null;
+                }),
+                columns: [
+                    { data: "courseId", width: "4rem" },
+                    { data: "courseFullName" },
+                    { data: "courseFullNameInKhmer" }
+                ],
+                columnDefs: [{
+                    targets: [1, 2],
+                    className: "course-name",
+                    defaultContent: "",
+                    render: $.fn.dataTable.render.text(),
+                    createdCell: function (cell, name) {
+                        cell.title = name ?? "";
+                    }
+                }]
+            });
+
+            function clearSchoolSelection() {
+                if (selectedSchoolId === null) {
+                    return;
+                }
+                selectedSchoolId = null;
+                tblSchool.find("tbody tr.highlight").removeClass("highlight");
+                btnAssignSubject.prop("disabled", true);
+                courses.search("").draw();
+            }
+
+            const schools = tblSchool.DataTable({
                 processing: true,
                 serverSide: true,
                 responsive: true,
                 searching: true,
-                deferLoading: @ViewBag.TotalSchools,
-                ajax: {
-                    url: "/school/get-schools",
-                    type: "POST"
-                },
+                searchDelay: 500,
+                ajax: tableLoader(function (request) {
+                    request.search.value = request.search.value.trim();
+                    return request.search.value ? "/school/get-schools" : null;
+                }),
                 language: {
                     search: "Search:",
                     searchPlaceholder: "Search school name...",
@@ -98,41 +176,30 @@
                     { data: "schoolName" }
                 ],
                 initComplete: function () {
-                    MyApp.utils.dataTableDebounceSearch("#tblSchool", 500);
-                }
-            });
-        }
-
-        tblSchool.on('click', 'tbody tr', function () {
-            tblSchool.find('tbody tr').removeClass('highlight');
-            $(this).addClass('highlight');
-
-            const schoolId = tblSchool.find('tbody tr.highlight td:eq(0)').text().trim();
-            fetchCourse(schoolId);
-            btnAssignSubject.prop("disabled", false);
-        });
-
-        function fetchCourse(schoolId) {
-            tblCourse.DataTable().clear().destroy();
-            tblCourse.DataTable({
-                processing: true,
-                serverSide: true,
-                responsive: true,
-                orderings: true,
-                ajax: {
-                    url: "/course-school/get-course-school/" + schoolId,
-                    type: "POST",
+                    const api = this.api();
+                    const input = $(api.table().container()).find('input[type="search"]');
+                    // Clear immediately, even while the regular search delay is running.
+                    input.on("input.deanSchool search.deanSchool", function () {
+                        if (!this.value.trim() && api.search()) {
+                            api.search("").draw();
+                        }
+                    });
                 },
-                columns: [
-                    {data: "courseId"},
-                    {data: "courseFullName"},
-                    {data: "courseFullNameInKhmer"}
-                ],
-                initComplete: function () {
-                    MyApp.utils.dataTableDebounceSearch("#tblCourse", 500);
+                drawCallback: clearSchoolSelection
+            });
+
+            tblSchool.on("click", "tbody tr:not(.child)", function () {
+                const school = schools.row(this).data();
+                if (!school?.schoolId) {
+                    return;
                 }
-            })
-        }
+                clearSchoolSelection();
+                selectedSchoolId = school.schoolId;
+                $(this).addClass("highlight");
+                btnAssignSubject.prop("disabled", false);
+                courses.search("").draw();
+            });
+        });
 
         btnAssignSubject.on('click', function () {
             tblAssignCourse.DataTable().clear().destroy();
@@ -160,7 +227,7 @@
                 initComplete: function () {
                     MyApp.utils.dataTableDebounceSearch("#tblAssignCourse", 500);
                 }
-            })
+            });
             $("#AssignCourseModal").modal("show");
         });
         $("#AssignCourseModal").on("hidden.bs.modal", function () {
@@ -180,33 +247,33 @@
         });
 
         btnAssignCourse.on('click', function () {
-            const schoolId = tblSchool.find('tbody tr.highlight td:eq(0)').text().trim();
+            const schoolId = selectedSchoolId;
             const selectedValues = $('#stateSelect').val();
             if (!schoolId || schoolId <= 0) {
                 return ShowToastInfo("Please select school!");
-            } 
+            }
             if (!selectedValues || selectedValues.length === 0) {
-                return ShowToastInfo("Please select at least one course!"); 
+                return ShowToastInfo("Please select at least one course!");
             }
             const req = {
                 schoolId: parseInt(schoolId),
                 courseIds: selectedValues.map(x => parseInt(x))
-            }; 
+            };
             $.ajax({
                 url: "/course-school/assign-course-to-school",
                 type: "POST",
                 contentType: "application/json",
                 data: JSON.stringify(req),
-                success: function (res) { 
+                success: function (res) {
                     if (res.status.code === "200"){
                         tblCourse.DataTable().ajax.reload();
                         $("#stateSelect").val(null).trigger("change");
                         $("#AssignCourseModal").modal("hide");
-                        return ShowToastSuccess(res.status.message); 
+                        return ShowToastSuccess(res.status.message);
                     }
                     ShowToastInfo(res.status.message);
                 },
-                error: function (xhr) { 
+                error: function (xhr) {
                     console.log(xhr);
                     ShowToastError("Something went wrong!");
                 }

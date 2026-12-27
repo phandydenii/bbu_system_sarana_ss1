@@ -105,6 +105,125 @@ public class ScoreController(ICampusDbContext campusDbContext, IMapper mapper, I
     }
 
 
+    [HttpPost("get-score-students")]
+    public IActionResult GetScoreStudents(
+        [FromForm] int groupId,
+        [FromForm] int termNo,
+        [FromForm] int draw = 0,
+        [FromForm] int start = 0,
+        [FromForm] int length = 10)
+    {
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var search = Request.Form["search[value]"].ToString().Trim();
+
+            var students =
+                from enrollment in db.TblStudentGroup
+                join student in db.TblStudent on enrollment.StudentId equals student.StudentId
+                where enrollment.GroupId == groupId && enrollment.TermNo == termNo
+                select new
+                {
+                    studentGroupId = enrollment.StudentGroupId,
+                    studentId = student.StudentId,
+                    studentName = student.StudentName,
+                    studentNameInKhmer = student.StudentNameInKhmer,
+                    sex = student.Sex,
+                    dateOfBirth = student.DateOfBirth
+                };
+
+            var filtered = search.Length == 0
+                ? students
+                : students.Where(row => row.studentId.Contains(search) ||
+                    (row.studentName ?? "").Contains(search) ||
+                    (row.studentNameInKhmer ?? "").Contains(search));
+
+            return BuildScoreManagementPage(
+                students,
+                filtered.OrderByDescending(row => row.studentId)
+                    .ThenByDescending(row => row.studentGroupId),
+                draw, start, length, search.Length > 0);
+        }
+        catch (Exception exception)
+        {
+            return new ServerResponse().ErrorInternal(exception);
+        }
+    }
+
+    [HttpPost("get-score-performance/{studentGroupId:int}")]
+    public IActionResult GetScorePerformance(
+        [FromRoute] int studentGroupId,
+        [FromForm] int draw = 0,
+        [FromForm] int start = 0,
+        [FromForm] int length = 10)
+    {
+        try
+        {
+            var db = campusDbContext.DbContext(_campus);
+            var search = Request.Form["search[value]"].ToString().Trim();
+
+            var scores =
+                from score in db.TblScore
+                join enrollment in db.TblStudentGroup on score.StudentGroupId equals enrollment.StudentGroupId
+                join course in db.TblCourses on score.CourseId equals course.CourseId into courses
+                from course in courses.DefaultIfEmpty()
+                where enrollment.StudentGroupId == studentGroupId
+                select new
+                {
+                    scoreId = score.ScoreId ?? 0,
+                    studentGroupId = enrollment.StudentGroupId,
+                    courseId = score.CourseId ?? 0,
+                    courseName = course == null ? "" : (course.CourseFullName ?? ""),
+                    midTermScore = Convert.ToDecimal(score.MidTermScore),
+                    finalScore = Convert.ToDecimal(score.FinalScore ?? 0),
+                    canEdit = course != null &&
+                        db.TblGroupRoom.Any(room => room.GroupId == enrollment.GroupId &&
+                            room.TermNo == enrollment.TermNo) &&
+                        (from groupRow in db.TblGroup
+                         join term in db.TblTerm on groupRow.StageId equals term.StageId
+                         join courseTerm in db.TblCourseTerms on term.TermId equals courseTerm.TermId
+                         join student in db.TblStudent on courseTerm.FieldId equals student.FieldId
+                         where groupRow.GroupId == enrollment.GroupId &&
+                             term.TermNo == enrollment.TermNo &&
+                             term.Status == "ACTIVE" &&
+                             courseTerm.CourseId == score.CourseId &&
+                             student.StudentId == enrollment.StudentId
+                         select courseTerm.CourseTermId).Any()
+                };
+
+            var filtered = search.Length == 0
+                ? scores
+                : scores.Where(row => row.courseName.Contains(search) ||
+                    row.courseId.ToString().Contains(search));
+
+            return BuildScoreManagementPage(
+                scores, filtered.OrderByDescending(row => row.scoreId),
+                draw, start, length, search.Length > 0);
+        }
+        catch (Exception exception)
+        {
+            return new ServerResponse().ErrorInternal(exception);
+        }
+    }
+
+    private IActionResult BuildScoreManagementPage<T>(
+        IQueryable<T> allRows,
+        IOrderedQueryable<T> filteredRows,
+        int draw,
+        int start,
+        int length,
+        bool hasSearch)
+    {
+        var recordsTotal = allRows.Count();
+        var recordsFiltered = hasSearch ? filteredRows.Count() : recordsTotal;
+        var page = filteredRows.Skip(Math.Max(0, start));
+
+        if (length != -1)
+            page = page.Take(Math.Max(0, length));
+
+        return Json(new { draw, recordsTotal, recordsFiltered, data = page.ToList() });
+    }
+
     public string GetCourseTermType(int courseId, int promotionId, int fieldId, int termId)
     {
         var db = campusDbContext.DbContext(_campus);

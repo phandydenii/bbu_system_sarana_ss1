@@ -8,6 +8,20 @@ var student = new StudentDto();
 var extend = new ExtendDto();
 }
 <style>
+    #tblStudent_wrapper .dataTables_filter label,
+    #tblStudent_wrapper .dt-search {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+    }
+
+    #tblStudent_wrapper .dataTables_filter input[type="search"],
+    #tblStudent_wrapper .dt-search input[type="search"] {
+        width: 11rem;
+        min-width: 0;
+        max-width: 100%;
+    }
+
     #tblOtherBranchScore td.text-center .other-branch-score-input {
         text-align: center;
     }
@@ -21,7 +35,7 @@ var extend = new ExtendDto();
 <div class="row">
     <div class="col-12">
         <div class="card">
-            <div class="card-header">
+            <div id="otherBranchStudentDetails" class="card-header">
                 <div class="row">
                     <div class="col-5">
                         <div class="row">
@@ -153,10 +167,7 @@ var extend = new ExtendDto();
     let scoreRequest = null;
     let scoreSaveInProgress = false;
 
-    $(document).ready(function () {
-        $("#student_DateOfBirth").val("");
-        fetchStudent();
-    });
+    $(document).ready(fetchStudent);
 
     function fetchStudent() {
         if ($.fn.DataTable.isDataTable("#tblStudent")) {
@@ -164,16 +175,58 @@ var extend = new ExtendDto();
         }
 
         const renderText = $.fn.dataTable.render.text();
+        const searchPrompt = "Enter a student ID or name to see results.";
+        let emptyMessage = searchPrompt;
+        let displayedSearch = null;
+        let studentRequest = null;
+
         tblStudent.DataTable({
             processing: true,
             serverSide: true,
             responsive: true,
             info: false,
-            ajax: {
-                url: "/extend/students",
-                type: "POST"
+            stateSave: false,
+            searchDelay: 500,
+            ajax: function (request, complete) {
+                const previous = studentRequest;
+                studentRequest = null;
+                previous?.abort();
+
+                const empty = { draw: request.draw, recordsTotal: 0, recordsFiltered: 0, data: [] };
+                request.search.value = request.search.value.trim();
+                if (!request.search.value) {
+                    emptyMessage = searchPrompt;
+                    complete(empty);
+                    return;
+                }
+
+                const pending = $.ajax({
+                    url: "/extend/students",
+                    type: "POST",
+                    dataType: "json",
+                    data: request
+                });
+                studentRequest = pending;
+                return pending.done(function (response) {
+                    if (studentRequest === pending) {
+                        emptyMessage = "No students match your search.";
+                        complete(response);
+                    }
+                }).fail(function (xhr, status) {
+                    if (studentRequest !== pending || status === "abort") return;
+
+                    emptyMessage = "Unable to load the student list.";
+                    complete(empty);
+                    ShowToastError(xhr.responseJSON?.status?.message || emptyMessage);
+                }).always(function () {
+                    if (studentRequest === pending) {
+                        studentRequest = null;
+                    }
+                });
             },
             language: {
+                searchPlaceholder: "Student ID or name",
+                emptyTable: searchPrompt,
                 zeroRecords: "No student records found matching your search."
             },
             columns: [
@@ -192,14 +245,28 @@ var extend = new ExtendDto();
                 row.tabIndex = 0;
             },
             drawCallback: function () {
-                const info = this.api().page.info();
+                const api = this.api();
+                const info = api.page.info();
+                const search = api.search().trim();
+                if (search !== displayedSearch || !info.recordsDisplay) {
+                    clearStudentSelection();
+                    displayedSearch = search;
+                }
+                $(api.table().body()).find("td.dataTables_empty, td.dt-empty").text(emptyMessage);
                 const first = info.end ? info.start + 1 : 0;
                 $("#studentCountText").text(
                     `Showing ${first} to ${info.end} of ${info.recordsDisplay}`
                 );
             },
             initComplete: function () {
-                MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
+                const api = this.api();
+                const input = $(api.table().container()).find('input[type="search"]');
+                // Clearing the box should bypass the delay used for typing.
+                input.on("input.extendStudents search.extendStudents", function () {
+                    if (!this.value.trim() && api.search()) {
+                        api.search("").draw();
+                    }
+                });
             }
         });
     }
@@ -223,9 +290,14 @@ var extend = new ExtendDto();
         GetOtherBranchScore(studentId);
     });
 
-    function GetOtherBranchScore(studentId) {
-        if (!studentId || scoreSaveInProgress) return;
+    function clearStudentSelection() {
+        tblStudent.find("tbody tr").removeClass("highlight");
+        $("#otherBranchStudentDetails input[readonly]").val("");
+        $("#otherBranchStudentDetails input[type='checkbox']").prop("checked", false);
+        clearScoreTable();
+    }
 
+    function clearScoreTable() {
         const previousRequest = scoreRequest;
         scoreRequest = null;
         previousRequest?.abort();
@@ -233,7 +305,12 @@ var extend = new ExtendDto();
         if ($.fn.DataTable.isDataTable("#tblOtherBranchScore")) {
             tblOtherBranchScore.DataTable().clear().destroy();
         }
+    }
 
+    function GetOtherBranchScore(studentId) {
+        if (!studentId || scoreSaveInProgress) return;
+
+        clearScoreTable();
         const renderText = $.fn.dataTable.render.text();
         tblOtherBranchScore.DataTable({
             processing: true,
@@ -376,7 +453,9 @@ var extend = new ExtendDto();
             saved = true;
             setScoreEditing(row, button, false);
             ShowToastSuccess(response.status.message || "Score updated successfully.");
-            table.ajax.reload(null, false);
+            if ($.fn.DataTable.isDataTable("#tblOtherBranchScore")) {
+                table.ajax.reload(null, false);
+            }
         } catch (error) {
             ShowToastError(error?.responseJSON?.status?.message ||
                 error?.responseJSON?.message || "Unable to update the score.");

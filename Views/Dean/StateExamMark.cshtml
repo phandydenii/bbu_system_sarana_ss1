@@ -1,12 +1,12 @@
 @model BBU_SYSTEM.ViewModel.ListData
 @{
-    ViewData["Title"] = "Index";
-    ViewData["OpenMenu"] = "Dean";
-    ViewData["Action"] = "StateExamMark";
-    ViewData["HideHeader"] = true;
+ViewData["Title"] = "Final Exam Score";
+ViewData["OpenMenu"] = "Dean";
+ViewData["Action"] = "StateExamMark";
+ViewData["HideHeader"] = true;
 }
 <style>
-    .filter-drawer .modal-dialog {
+    #StateExamFilterModal .modal-dialog {
         position: fixed;
         top: 0;
         right: 0;
@@ -17,45 +17,205 @@
         margin: 0;
     }
 
-    .filter-drawer.fade .modal-dialog {
+    #StateExamFilterModal.fade .modal-dialog {
         transform: translateX(100%);
-        transition: transform .3s ease;
+        transition: transform .25s ease;
     }
 
-    .filter-drawer.show .modal-dialog {
+    #StateExamFilterModal.show .modal-dialog {
         transform: translateX(0);
     }
 
-    .filter-drawer .modal-content {
+    #StateExamFilterModal .modal-content {
         height: 100%;
         border: 0;
         border-radius: 0;
-        box-shadow: -8px 0 30px rgba(0, 0, 0, .12);
     }
 
-    .filter-drawer .modal-header,
-    .filter-drawer .modal-footer {
+    #StateExamFilterModal .modal-header,
+    #StateExamFilterModal .modal-footer {
         flex-shrink: 0;
-        padding: 16px 24px;
+        padding: 1rem 1.25rem;
     }
 
-    .filter-drawer .modal-body {
-        flex: 1 1 auto;
+    #StateExamFilterModal .modal-body {
         overflow-y: auto;
-        padding: 24px;
+        padding: 1.25rem;
     }
 
-    .filter-drawer .form-group {
-        margin-bottom: 20px;
+    /* Size the columns independently of the selected text. */
+    #StateExamFilterModal .mark-term-row {
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr);
+        column-gap: .625rem;
+    }
+
+    #StateExamFilterModal .mark-term-row > .form-group {
+        min-width: 0;
+    }
+
+    #StateExamFilterModal .modal-body .select2-container {
+        display: block;
+        max-width: 100%;
+    }
+
+    #StateExamFilterModal .select2-selection--single {
+        padding: 0;
+        height: 2.375rem;
+    }
+
+    #StateExamFilterModal .select2-container:not(.select2-container--focus):not(.select2-container--open) .select2-selection--single {
+        border-color: #ced4da;
+    }
+
+    #StateExamFilterModal .select2-selection__arrow {
+        height: 2.25rem;
+        right: .4rem;
+    }
+
+    #StateExamFilterModal .select2-selection__rendered {
+        padding: 0 1.75rem 0 .75rem;
+        line-height: 2.25rem;
+    }
+
+    #StateExamFilterModal .mark-term-row .select2-selection__rendered {
+        padding-left: .5rem;
+        padding-right: 1.25rem;
+        font-size: .9rem;
+    }
+
+    @@media (max-width: 459.98px) {
+        #StateExamFilterModal .mark-term-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #StateExamFilterModal .mark-term-row > :first-child {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @@media (max-height: 640px) {
+        #StateExamFilterModal .modal-body { padding-block: .5rem; }
+        #StateExamFilterModal .form-group { margin-bottom: .5rem; }
+        #StateExamFilterModal label { margin-bottom: .25rem; }
+    }
+
+    /* Use the same layout for the empty tables and every filtered result. */
+    #activeFilterBadges { min-width: 0; max-width: 100%; }
+    #activeFilterBadges .badge {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Wrap the cards when an open sidebar leaves too little space for both. */
+    #stateExamTables .student-panel { flex: 5 1 28rem; }
+    #stateExamTables .score-panel { flex: 7 1 39rem; }
+    #stateExamTables .card-header { min-height: 3.25rem; gap: .25rem; }
+    #stateExamTables .card-body { min-width: 0; }
+    #stateExamTables .dataTables_wrapper,
+    #stateExamTables .dt-container {
+        width: 100%;
+        min-width: 0;
+    }
+
+    #stateExamTables table.dataTable {
+        width: 100% !important;
+        table-layout: fixed;
+        margin: 0 !important;
+    }
+
+    #stateExamTables #tblStudent { min-width: 26rem; }
+    #stateExamTables #tblStudent tbody tr.highlight > td { background-color: #ffbfff; }
+    #stateExamTables #tblScore { min-width: 33rem; }
+
+    #stateExamTables th,
+    #stateExamTables td {
+        box-sizing: border-box;
+        vertical-align: middle;
+        padding: .45rem .4rem;
+    }
+
+    #stateExamTables th { white-space: nowrap; }
+    #stateExamTables thead th:is(.sorting, .sorting_asc, .sorting_desc, .dt-orderable-asc, .dt-orderable-desc) {
+        padding-right: 1.625rem !important;
+    }
+    #stateExamTables #tblScore thead th.exam-grade {
+        padding-right: .4rem !important;
+    }
+    #stateExamTables #tblScore td.exam-grade .badge {
+        display: table;
+        margin: 0 auto;
+    }
+    #stateExamTables td { white-space: normal; overflow-wrap: anywhere; }
+    /* Keep long course titles inside their cell even with global nowrap styles. */
+    #stateExamTables #tblScore tbody td.exam-course-name {
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal;
+        overflow: hidden;
+    }
+    #stateExamTables td.dataTables_empty,
+    #stateExamTables td.dt-empty { text-align: center; }
+    #stateExamTables #tblScore input.form-control { width: 100%; min-width: 0; }
+    #stateExamTables #tblScore .js-edit {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+    }
+
+    #stateExamTables .exam-controls,
+    #stateExamTables .exam-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+
+    #stateExamTables .exam-controls { margin-bottom: .5rem; }
+    #stateExamTables .exam-footer { margin-top: .5rem; }
+    #stateExamTables .exam-controls label { margin-bottom: 0; }
+    #stateExamTables .dataTables_filter,
+    #stateExamTables .dt-search,
+    #stateExamTables .dataTables_paginate,
+    #stateExamTables .dt-paging {
+        min-width: 0;
+        max-width: 100%;
+        margin-left: auto;
+    }
+
+    #stateExamTables .dataTables_filter label,
+    #stateExamTables .dt-search {
+        display: flex;
+        align-items: center;
+        max-width: 100%;
+    }
+
+    #stateExamTables input[type="search"] {
+        width: 11rem;
+        min-width: 0;
+        margin-left: .5rem;
+    }
+
+    #stateExamTables .pagination { flex-wrap: wrap; margin: 0; }
+    #stateExamTables .dataTables_info { padding-top: 0; }
+
+    @@media (max-width: 575.98px) {
+        #stateExamTables .dataTables_filter,
+        #stateExamTables .dt-search { width: 100%; margin-left: 0; }
+        #stateExamTables input[type="search"] { flex: 1 1 0; }
     }
 </style>
 <div class="d-flex justify-content-between align-items-center pt-3 mb-3">
     <div>
-        <h3 class="m-0 font-weight-bold text-dark">State Exam Mark</h3>
-        <small class="text-muted">Manage, record, and evaluate student final state examination marks and graduation assessment results</small>
+        <h3 class="m-0 font-weight-bold text-dark">Final Exam Score</h3>
+        <small class="text-muted">Filter students by group and term to review their state exam scores.</small>
     </div>
     <button type="button"
-            class="btn btn-outline-primary"
+            class="btn btn-outline-primary text-nowrap ml-2"
             data-toggle="modal"
             data-target="#StateExamFilterModal">
         <i class="fas fa-filter mr-1"></i> Filter
@@ -63,7 +223,7 @@
 </div>
 <div class="row">
     <div class="col-12">
-        <div class="card"> 
+        <div class="card">
             <div class="card-body">
                 <div id="activeFilterSummary"
                      class="d-none mb-3"
@@ -77,21 +237,21 @@
                         <div id="activeFilterBadges" class="d-flex flex-wrap"></div>
                     </div>
                 </div>
-                <div class="row">
-                    <div class="col-md-5">
+                <div class="row" id="stateExamTables">
+                    <div class="col-12 student-panel">
                         <div class="card card-outline card-primary">
-                            <div class="card-header bg-white d-flex align-items-center justify-content-between">
+                            <div class="card-header bg-white d-flex align-items-center justify-content-between flex-wrap">
                                 <h3 class="card-title font-weight-bold text-primary m-0"><i class="fas fa-user-graduate mr-2"></i>Student List</h3>
-                                <h4 id="studentCountText" class="text-muted mb-0 ml-auto text-end" style="font-size: 18px;font-weight: 500;"></h4>
+                                <h4 id="studentCountText" class="text-muted mb-0 ml-auto text-end" style="font-size: 18px;font-weight: 500;">Showing 0 to 0 of 0</h4>
                             </div>
-                            <div class="card-body">
-                                <table id="tblStudent" class="table table-sm table-bordered table-striped">
+                            <div class="card-body p-2">
+                                <table id="tblStudent" class="table table-sm table-bordered table-striped" style="width: 100%;">
                                     <thead>
                                     <tr>
-                                        <th>ID</th>
+                                        <th data-width="5.5rem">ID</th>
                                         <th>Name</th>
-                                        <th>Gender</th>
-                                        <th>DOB</th>
+                                        <th data-width="5.75rem">Gender</th>
+                                        <th data-width="6.75rem">DOB</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -100,23 +260,22 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-7">
+                    <div class="col-12 score-panel">
                         <div class="card card-outline card-primary">
-                            <div class="card-header bg-white d-flex align-items-center justify-content-between">
+                            <div class="card-header bg-white d-flex align-items-center">
                                 <h3 class="card-title font-weight-bold text-primary m-0"><i class="fas fa-star mr-2"></i>Score Performance</h3>
-                                <span class="badge badge-pill badge-info px-3 py-2 font-weight-normal" id="lblStudentName" style="display:none;"></span>
                             </div>
-                            <div class="card-body">
-                                <table id="tblScore" class="table table-sm table-bordered table-striped">
+                            <div class="card-body p-2">
+                                <table id="tblScore" class="table table-sm table-bordered table-striped" style="width: 100%;">
                                     <thead>
                                     <tr>
-                                        <th class="hide-col">id</th>
+                                        <th class="hide-col">Course ID</th>
                                         <th class="hide-col">student_group_id</th>
-                                        <th>name</th>
-                                        <th>midterm</th>
-                                        <th>final</th>
-                                        <th>grade</th>
-                                        <th>action</th>
+                                        <th>Course Name</th>
+                                        <th data-width="7rem">Midterm</th>
+                                        <th data-width="7rem">Final</th>
+                                        <th class="text-center exam-grade" data-width="6rem">Grade</th>
+                                        <th class="text-center" data-width="5.25rem">Action</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -131,23 +290,15 @@
     </div>
 </div>
 
-<div class="modal fade filter-drawer"
-     id="StateExamFilterModal"
-     tabindex="-1"
-     role="dialog"
-     aria-labelledby="stateExamFilterTitle"
-     aria-hidden="true">
+<div class="modal fade" id="StateExamFilterModal" tabindex="-1" role="dialog"
+     aria-labelledby="stateExamFilterTitle" aria-hidden="true">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title font-weight-bold"
-                    id="stateExamFilterTitle">
-                    <i class="fas fa-filter mr-2 text-primary"></i>
-                    Filter Criteria
+                <h5 id="stateExamFilterTitle" class="modal-title font-weight-bold text-primary">
+                    <i class="fas fa-filter mr-2"></i>Filter Criteria
                 </h5>
-
-                <button type="button" class="close"
-                        data-dismiss="modal" aria-label="Close">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -155,46 +306,40 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label for="cboDegree">Degree</label>
-                    <select id="cboDegree" class="form-control select2"></select>
+                    <select id="cboDegree" class="form-control select2" style="width:100%"></select>
                 </div>
-
                 <div class="form-group">
                     <label for="cboSchool">School</label>
-                    <select id="cboSchool" class="form-control select2"></select>
+                    <select id="cboSchool" class="form-control select2" style="width:100%"></select>
                 </div>
-
                 <div class="form-group">
                     <label for="cboField">Field</label>
-                    <select id="cboField" class="form-control select2"></select>
+                    <select id="cboField" class="form-control select2" style="width:100%"></select>
                 </div>
-
-                <div class="form-group">
-                    <label for="cboPromotion">Promotion</label>
-                    <select id="cboPromotion" class="form-control select2"></select>
+                <div class="mark-term-row">
+                    <div class="form-group">
+                        <label for="cboPromotion">Promotion</label>
+                        <select id="cboPromotion" class="form-control select2" style="width:100%"></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cboStage">Stage</label>
+                        <select id="cboStage" class="form-control select2" style="width:100%"></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cboTerm">Term</label>
+                        <select id="cboTerm" class="form-control select2" style="width:100%">
+                            <option value="">Select Term</option>
+                        </select>
+                    </div>
                 </div>
-
-                <div class="form-group">
-                    <label for="cboStage">Stage</label>
-                    <select id="cboStage" class="form-control select2"></select>
-                </div>
-
-                <div class="form-group">
-                    <label for="cboTerm">Term</label>
-                    <select id="cboTerm" class="form-control select2"></select>
-                </div>
-
                 <div class="form-group">
                     <label for="cboGroup">Group</label>
-                    <select id="cboGroup" class="form-control select2"></select>
+                    <select id="cboGroup" class="form-control select2" style="width:100%"></select>
                 </div>
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-light"
-                        data-dismiss="modal">
-                    Close
-                </button>
-
+                <button type="button" class="btn btn-light" data-dismiss="modal">Close</button>
                 <button type="button" class="btn btn-primary" id="btnFilter">
                     <i class="fas fa-check mr-1"></i> Apply Filter
                 </button>
@@ -202,396 +347,427 @@
         </div>
     </div>
 </div>
- 
 
 @section Scripts
 {
-    <script src="~/function/Degree.js"></script>
-    <script src="~/function/School.js"></script>
-    <script src="~/function/Field.js"></script>
-    <script src="~/function/Promotion.js"></script>
-    <script src="~/function/Stage.js"></script>
-    <script src="~/function/Term.js"></script>
-    <script src="~/function/Group.js"></script>
-    <script>
-        const cboDegree = $("#cboDegree");
-        const cboSchool = $("#cboSchool");
-        const cboField = $("#cboField");
-        const cboPromotion = $("#cboPromotion");
-        const cboStage = $("#cboStage");
-        const cboTerm = $("#cboTerm");
-        const cboGroup = $("#cboGroup");
-        const tblStudent = $("#tblStudent");
-        const tblScore = $("#tblScore");
+<script src="~/function/Degree.js"></script>
+<script src="~/function/School.js"></script>
+<script src="~/function/Field.js"></script>
+<script src="~/function/Promotion.js"></script>
+<script src="~/function/Stage.js"></script>
+<script src="~/function/Term.js"></script>
+<script src="~/function/Group.js"></script>
+<script>
+    const cboDegree = $("#cboDegree");
+    const cboSchool = $("#cboSchool");
+    const cboField = $("#cboField");
+    const cboPromotion = $("#cboPromotion");
+    const cboStage = $("#cboStage");
+    const cboTerm = $("#cboTerm");
+    const cboGroup = $("#cboGroup");
+    const tblStudent = $("#tblStudent");
+    const tblScore = $("#tblScore");
 
-        let appliedFilters = null;
+    const stateExamTableLayout = {
+        autoWidth: false,
+        responsive: false,
+        dom: "<'exam-controls'lf><'table-responsive'tr><'exam-footer'ip>"
+    };
 
-        const academicFilters = [
-            { label: "Degree", select: cboDegree },
-            { label: "School", select: cboSchool },
-            { label: "Field", select: cboField },
-            { label: "Promotion", select: cboPromotion },
-            { label: "Stage", select: cboStage },
-            { label: "Term", select: cboTerm },
-            { label: "Group", select: cboGroup }
-        ];
+    let appliedFilters = null;
+    let selectedStudentGroupId = null;
+    // This Dean page is the StateExamMark action. Regular course finals use FINAL.
+    const finalExamType = "STATE_EXAM";
+    const scorePrompt = "Select a student to view state exam scores.";
+    let scoreMessage = scorePrompt;
+    let scoreRequest = null;
+    let scoreSaving = false;
+    let scoreTable;
 
-        function resetFilter(select, label) {
-            select.empty()
-                .append(new Option("Select " + label, "", true, true))
-                .trigger("change.select2");
+    const academicFilters = [
+        { label: "Degree", select: cboDegree },
+        { label: "School", select: cboSchool },
+        { label: "Field", select: cboField },
+        { label: "Promotion", select: cboPromotion },
+        { label: "Stage", select: cboStage },
+        { label: "Term", select: cboTerm },
+        { label: "Group", select: cboGroup }
+    ];
+
+    function resetFilter(box) {
+        const label = academicFilters.find(filter => filter.select === box).label;
+        const version = Symbol();
+        box.data("filterVersion", version)
+            .empty().append(new Option("Select " + label, "", true, true))
+            .val("").trigger("change.select2");
+        return version;
+    }
+
+    async function loadOptions(box, request, valueKey, textKey) {
+        // A response for a previous selection must not refill a reset dropdown.
+        const version = resetFilter(box);
+        if (!request) return;
+
+        try {
+            const options = await request();
+            if (box.data("filterVersion") !== version) return;
+            for (const item of options) {
+                box.append(new Option(item[textKey], item[valueKey]));
+            }
+            if (box === cboPromotion && options.length === 0) {
+                box.append($("<option>", { text: "No promotion available", value: "", disabled: true }));
+            }
+            box.val("").trigger("change.select2");
+        } catch {
+            if (box.data("filterVersion") === version) {
+                const label = academicFilters.find(filter => filter.select === box).label;
+                ShowToastError("Could not load " + label.toLowerCase() + ".");
+            }
         }
+    }
 
-        $(document).ready(function () {
-            $("#StateExamFilterModal .select2").select2({
-                dropdownParent: $("#StateExamFilterModal"),
-                width: "100%"
-            }); 
-            academicFilters.forEach(function (filter) {
-                resetFilter(filter.select, filter.label);
-            });
+    $(document).ready(function () {
+        const modal = $("#StateExamFilterModal");
+        modal.find(".select2").select2({ dropdownParent: modal, width: "100%" });
+        [cboField, cboPromotion, cboStage, cboTerm, cboGroup].forEach(resetFilter);
+        loadOptions(cboDegree, () => Degree.GetAllDegree(), "degreeId", "degreeName");
+        loadOptions(cboSchool, () => School.GetSchool(), "schoolId", "schoolName");
 
-            tblStudent.DataTable({
-                responsive: true,
-                language: {
-                    emptyTable: "Apply filters to load students."
+        tblStudent.DataTable({
+            ...stateExamTableLayout,
+            info: false,
+            language: {
+                searchPlaceholder: "Student ID or name",
+                emptyTable: "Apply filters to load students."
+            }
+        });
+
+        // Filter by the state exam type before counting, searching or paging.
+        scoreTable = tblScore.DataTable({
+            ...stateExamTableLayout,
+            order: [[0, "asc"]],
+            language: {
+                emptyTable: scorePrompt,
+                zeroRecords: "No matching state exam courses.",
+                searchPlaceholder: "Course ID or name"
+            },
+            columns: [
+                { data: "courseId", visible: false, defaultContent: "" },
+                { data: "studentGroupId", visible: false, searchable: false },
+                {
+                    data: "courseName", className: "exam-course-name",
+                    defaultContent: "", render: $.fn.dataTable.render.text()
+                },
+                { data: "midTermScore", searchable: false, render: scoreInput("midterm") },
+                { data: "finalScore", searchable: false, render: scoreInput("final") },
+                {
+                    data: null, searchable: false,
+                    className: "text-center exam-grade",
+                    render: function (data, type, row) {
+                        const total = Number(row.midTermScore || 0) + Number(row.finalScore || 0);
+                        if (type !== "display") return total;
+                        return total >= 60
+                            ? '<span class="badge badge-success">Pass</span>'
+                            : '<span class="badge badge-danger">Fail</span>';
+                    }
+                },
+                {
+                    data: null, searchable: false, orderable: false,
+                    className: "text-center",
+                    defaultContent: '<button type="button" class="btn btn-warning btn-sm js-edit btn-edit-score" title="Edit score" aria-label="Edit score"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>'
                 }
-            });
-
-            tblScore.DataTable({
-                responsive: true,
-                columnDefs: [
-                    { targets: [0, 1], visible: false }
-                ],
-                language: {
-                    emptyTable: "Select a student to view state exam scores."
+            ],
+            drawCallback: function () {
+                if (!this.api().rows().count()) {
+                    $(this.api().table().body()).find("td.dataTables_empty, td.dt-empty").text(scoreMessage);
                 }
-            });
+            }
+        });
+    });
 
-            GetDegree();
-            GetSchool();
+    $("#btnFilter").on("click", OnFilter);
+
+    cboDegree.add(cboSchool).on("change", function () {
+        const degreeId = cboDegree.val();
+        const schoolId = cboSchool.val();
+        const ready = degreeId && schoolId;
+
+        [cboStage, cboTerm, cboGroup].forEach(resetFilter);
+        loadOptions(cboField, ready
+            ? () => Field.GetFields({ isAll: true, degreeId: Number(degreeId), schoolId: Number(schoolId) })
+            : null, "fieldId", "fieldName");
+        loadOptions(cboPromotion, ready
+            ? () => Promotion.GetPromotions({ schoolId, degreeId })
+            : null, "promotionId", "promotionNo");
+    });
+
+    cboPromotion.on("change", function () {
+        const promotionId = cboPromotion.val();
+        [cboTerm, cboGroup].forEach(resetFilter);
+        loadOptions(cboStage, promotionId ? () => Stage.GetStages({ promotionId }) : null,
+            "stageId", "stageNo");
+    });
+
+    cboStage.on("change", function () {
+        const stageId = cboStage.val();
+        loadOptions(cboTerm, stageId ? () => Term.GetTerms({ stageId }) : null,
+            "termNo", "termNo");
+        GetGroup();
+    });
+
+    cboField.on("change", GetGroup);
+
+    function GetGroup() {
+        const fieldId = cboField.val();
+        const stageId = cboStage.val();
+        loadOptions(cboGroup, fieldId && stageId ? () => Group.GetGroups({ fieldId, stageId }) : null,
+            "groupId", "groupName");
+    }
+
+    function OnFilter() {
+        if (scoreSaving) return;
+        if (academicFilters.some(filter => !(Number(filter.select.val()) > 0))) {
+            ShowToastInfo("Please select all filter criteria.");
+            return;
+        }
+
+        appliedFilters = {
+            groupId: cboGroup.val(),
+            termNo: cboTerm.val()
+        };
+
+        const container = $("#activeFilterBadges").empty();
+
+        academicFilters.forEach(function (filter) {
+            $("<span>")
+                .addClass("badge badge-light border mr-2 mb-1 px-2 py-2")
+                .text(
+                    filter.label + ": " +
+                    filter.select.find("option:selected").text().trim()
+                )
+                .appendTo(container);
         });
 
-        $("#btnFilter").on("click", OnFilter);
+        $("#activeFilterSummary").removeClass("d-none");
+        $("#StateExamFilterModal").modal("hide");
 
-        cboDegree.add(cboSchool).on("change", function () {
-            resetFilter(cboField, "Field");
-            resetFilter(cboPromotion, "Promotion");
-            resetFilter(cboStage, "Stage");
-            resetFilter(cboTerm, "Term");
-            resetFilter(cboGroup, "Group");
+        selectedStudentGroupId = null;
+        tblStudent.find("tbody tr").removeClass("highlight");
 
-            GetField();
-            GetPromotion();
-        });
+        resetScores();
+        const students = tblStudent.DataTable();
+        const previous = students.settings()[0].jqXHR;
+        if (previous && previous.readyState !== 4) previous.abort();
+        students.destroy();
+        tblStudent.find("tbody").empty();
 
-        cboPromotion.on("change", function () {
-            resetFilter(cboStage, "Stage");
-            resetFilter(cboTerm, "Term");
-            resetFilter(cboGroup, "Group");
-
-            GetStage();
-        });
-
-        cboStage.on("change", function () {
-            resetFilter(cboTerm, "Term");
-            resetFilter(cboGroup, "Group");
-
-            GetTerm();
-            GetGroup();
-        });
-
-        cboField.on("change", function () {
-            resetFilter(cboGroup, "Group");
-            GetGroup();
-        });
-          
-        async function GetDegree() {
-            cboDegree.empty();
-            cboDegree.append(`<option value='' disabled>Select Degree</option>`);
-            const degrees = await Degree.GetAllDegree();
-            degrees.forEach(item => {
-                cboDegree.append(`<option value='${item.degreeId}'>${item.degreeName}</option>`);
-            });
-            cboDegree.val('').trigger("change");
-        }
-
-        async function GetSchool() {
-            cboSchool.empty();
-            cboSchool.append("<option value='' disabled>Select School</option>");
-            const schools = await School.GetSchool()
-            schools.forEach(function (item) {
-                cboSchool.append(`<option value='${item.schoolId}'>${item.schoolName}</option>`);
-            });
-            cboSchool.val('').trigger("change");
-        }
-
-
-        async function GetField() {
-            const degreeId = parseInt(cboDegree.val());
-            const schoolId = parseInt(cboSchool.val());
-            cboField.empty();
-            cboField.append("<option value='' disabled>Select Field</option>");
-            if (!degreeId || !schoolId) {
-                cboField.val('');
-                return;
-            }
-            const fields = await Field.GetFields({isAll: true, degreeId, schoolId});
-            fields.forEach(item => {
-                cboField.append(`<option value='${item.fieldId}'>${item.fieldName}</option>`);
-            });
-            cboField.val('').trigger("change");
-        }
-
-        async function GetPromotion() {
-            const degreeId = cboDegree.val();
-            const schoolId = cboSchool.val();
-            cboPromotion.empty();
-            cboPromotion.append("<option value='' disabled>Select Promotion</option>");
-            if (!degreeId || !schoolId) {
-                cboPromotion.val('');
-                return;
-            }
-            const promotions = await Promotion.GetPromotions({schoolId,degreeId});
-            let hasPromotion = false;
-            promotions.forEach(item => {
-                cboPromotion.append(`<option value='${item.promotionId}'>${item.promotionNo}</option>`);
-                hasPromotion = true;
-            });
-            if (!hasPromotion) {
-                cboPromotion.empty();
-                cboPromotion.append("<option value='' disabled>No promotion available</option>");
-            }
-            cboPromotion.val('').trigger("change");
-        }
-
-        async function GetStage() {
-            const promotionId = cboPromotion.val();
-            cboStage.empty();
-            cboStage.append("<option value='' disabled>Select Stage</option>");
-            if (!promotionId) {
-                cboPromotion.val('');
-                return;
-            }
-            const stages = await Stage.GetStages({promotionId});
-            stages.forEach(item => {
-                cboStage.append(`<option value='${item.stageId}'>${item.stageNo}</option>`);
-            });
-            cboStage.val('').trigger("change");
-        }
-
-        async function GetTerm() {
-            const stageId = cboStage.val();
-            cboTerm.empty();
-            cboTerm.append("<option value='' disabled>Select Term</option>");
-            if (!stageId) {
-                cboTerm.val('');
-                return;
-            }
-            const terms = await Term.GetTerms({stageId});
-            terms.forEach(item => {
-                cboTerm.append(`<option value='${item.termNo}'>${item.termNo}</option>`);
-            });
-            cboTerm.val('').trigger("change");
-        }
-
-        async function GetGroup() {
-            const stageId = cboStage.val();
-            const fieldId = cboField.val();
-
-            cboGroup.empty();
-            cboGroup.append("<option value='' disabled>Select Group</option>");
-            if (!stageId || !fieldId) {
-                cboGroup.val('');
-                return;
-            }
-            const groups = await Group.GetGroups({fieldId,stageId});
-            groups.forEach(item => {
-                cboGroup.append(`<option value='${item.groupId}'>${item.groupName}</option>`);
-            });
-            cboGroup.val('').trigger("change");
-        }
-
-
-        function OnFilter() {
-            if (academicFilters.some(filter => !(Number(filter.select.val()) > 0))) {
-                ShowToastInfo("Please select all filter criteria.");
-                return;
-            }
-
-            appliedFilters = {
-                groupId: cboGroup.val(),
-                termNo: cboTerm.val()
-            };
-
-            const container = $("#activeFilterBadges").empty();
-
-            academicFilters.forEach(function (filter) {
-                $("<span>")
-                    .addClass("badge badge-light border mr-2 mb-1 px-2 py-2")
-                    .text(
-                        filter.label + ": " +
-                        filter.select.find("option:selected").text().trim()
-                    )
-                    .appendTo(container);
-            });
-
-            $("#activeFilterSummary").removeClass("d-none");
-            $("#StateExamFilterModal").modal("hide");
-
-            $("#lblStudentName").hide().text("");
-            tblStudent.find("tbody tr").removeClass("highlight");
-
-            // Reset the score table to its initial empty state.
-            tblScore.DataTable().destroy();
-            tblScore.find("tbody").empty();
-
-            tblScore.DataTable({
-                responsive: true,
-                columnDefs: [
-                    { targets: [0, 1], visible: false }
-                ],
-                language: {
-                    emptyTable: "Select a student to view state exam scores."
+        tblStudent.DataTable({
+            processing: true,
+            serverSide: true,
+            ...stateExamTableLayout,
+            info: false,
+            language: {
+                searchPlaceholder: "Student ID or name",
+                emptyTable: "No students available for these filters.",
+                zeroRecords: "No matching students found."
+            },
+            ajax: {
+                url: "/scores/get-score-students",
+                type: "POST",
+                data: {
+                    groupId: appliedFilters.groupId,
+                    termNo: appliedFilters.termNo
                 }
-            });
+            },
+            drawCallback: function () {
+                // On search or paging, do not leave a previous student's marks on screen.
+                if (selectedStudentGroupId !== null && !tblStudent.find("tbody tr.highlight").length) {
+                    selectedStudentGroupId = null;
+                    resetScores();
+                }
+                const info = this.api().page.info();
+                const start = info.recordsDisplay > 0 ? info.start + 1 : 0;
+                $("#studentCountText").text(
+                    `Showing ${start} to ${info.end} of ${info.recordsDisplay}`
+                );
+            },
+            columns: [
+                { data: "studentId" },
+                { data: "studentName", render: $.fn.dataTable.render.text() },
+                { data: "sex" },
+                {
+                    data: "dateOfBirth",
+                    render: function (data) {
+                        return formatDate(data);
+                    }
+                }
+            ],
+            initComplete: function () {
+                MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
+            }
+        });
+    }
 
-            tblStudent.DataTable().destroy();
-            tblStudent.find("tbody").empty();
+    tblStudent.on("click", "tbody tr", function () {
+        if (scoreSaving) return;
+        let row = $(this);
+        if (row.hasClass("child")) {
+            row = row.prev();
+        }
+        const data = tblStudent.DataTable().row(row).data();
+        if (!data || !data.studentGroupId) return;
+        tblStudent.find("tbody tr").removeClass("highlight");
+        row.addClass("highlight");
+        selectedStudentGroupId = data.studentGroupId;
+        GetScores(selectedStudentGroupId);
+    });
 
-            tblStudent.DataTable({
-                processing: true,
-                serverSide: true,
-                responsive: true,
-                info: false, 
-                language: {
-                    emptyTable: "No students available for these filters.",
-                    zeroRecords: "No matching students found."
-                }, 
-                ajax: {
-                    url: "/student/GetStudents",
+    function scoreInput(name) {
+        return function (value, type) {
+            const score = Number(value);
+            if (type !== "display") return score;
+            const display = Number.isFinite(score) ? score.toFixed(2) : "";
+            return `<input type="number" step="any" class="form-control form-control-sm is-warning" name="${name}" aria-label="${name === "midterm" ? "Midterm" : "Final"}" value="${display}" readonly />`;
+        };
+    }
+
+    function resetScores(message = scorePrompt) {
+        const previous = scoreRequest;
+        scoreRequest = null;
+        if (previous) previous.abort();
+        scoreMessage = message;
+        scoreTable.clear().search("").draw();
+    }
+
+    async function GetScores(studentGroupId) {
+        resetScores("Loading state exam scores…");
+        const examRows = [];
+        const seen = new Set();
+        let start = 0;
+        let total;
+        let request;
+
+        try {
+            // The shared action can return several types. Read its pages before
+            // applying the local table's search and pagination.
+            do {
+                request = $.ajax({
+                    url: `/scores/get-scores/${studentGroupId}`,
                     type: "POST",
-                    data: {
-                        groupid: appliedFilters.groupId,
-                        termno: appliedFilters.termNo
-                    }
-                }, 
-                drawCallback: function () {
-                    const info = this.api().page.info();
-                    const start = info.recordsDisplay > 0 ? info.start + 1 : 0; 
-                    $("#studentCountText").text(
-                        `Showing ${start} to ${info.end} of ${info.recordsDisplay}`
-                    );
-                }, 
-                columns: [
-                    { data: "studentId" },
-                    { data: "studentName" },
-                    { data: "sex" },
-                    {
-                        data: "dateOfBirth",
-                        render: function (data) {
-                            return formatDate(data);
-                        }
-                    }
-                ], 
-                initComplete: function () {
-                    MyApp.utils.dataTableDebounceSearch("#tblStudent", 500);
-                }
-            });
-        }
-
-        tblStudent.on("click", "tbody tr", function () {
-            let row = $(this); 
-            if (row.hasClass("child")) {
-                row = row.prev();
-            } 
-            const data = tblStudent.DataTable().row(row).data(); 
-            if (!data || !data.studentGroupId) return; 
-            tblStudent.find("tbody tr").removeClass("highlight");
-            row.addClass("highlight");
-            $("#lblStudentName").text(`${data.studentId} - ${data.studentName}`).show();
-            GetScores(data.studentGroupId);
-        });
-
-        function GetScores(student_group_id) {
-            if (!student_group_id) return;
-            tblScore.DataTable().clear().destroy();
-            tblScore
-                .DataTable({
-                    processing: true,
-                    serverSide: true,
-                    responsive: true,
-                    ajax: {
-                        url: `/scores/get-scores/${student_group_id}`,
-                        type: "POST",
-                        data: {
-                            type: "STATE_EXAM"
-                        },
-                    },
-                    columns: [
-                        {data: "scoreId", visible: false},
-                        {data: "studentGroupId", visible: false},
-                        {data: "courseName"},
-                        {
-                            data: "midTermScore",
-                            render: function (data, type, row) {
-                                return `<input type="number" class="form-control form-control-sm is-warning" name="midterm" value="${data ? data.toFixed(2) : 0.00}" readonly/>`;
-                            }
-                        },
-                        {
-                            data: "finalScore",
-                            render: function (data, type, row) {
-                                return `<input type="number" class="form-control form-control-sm is-warning" name="final" value="${data ? data.toFixed(2) : 0.00}" readonly/>`;
-                            }
-                        },
-                        {
-                            data: null,
-                            render: function (data, type, row) {
-                                const totalScore = (row.midTermScore || 0) + (row.finalScore || 0);
-                                if (totalScore >= 60) {
-                                    return `<badge class="badge badge-success">Pass</badge>`;
-                                } else {
-                                    return `<badge class="badge badge-danger">Fail</badge>`;
-                                }
-                            }
-                        },
-                        {
-                            data: null,
-                            render: function (data, type, row) {
-                                return `<button class="btn btn-warning btn-sm" id="btnEdit"><i class="fa-solid fa-pen-to-square"></i></button>`;
-                            }
-                        }
-                    ]
+                    dataType: "json",
+                    data: { type: finalExamType, draw: 1, start, length: 100, "search[value]": "" }
                 });
+                scoreRequest = request;
+                const result = await request;
+                if (scoreRequest !== request) return;
+                if (!result || !Array.isArray(result.data)) throw new Error("Invalid score response");
+
+                total = Number(result.recordsFiltered ?? result.recordsTotal ?? result.data.length);
+                if (!Number.isInteger(total) || total < 0 || (!result.data.length && start < total)) {
+                    throw new Error("Incomplete score response");
+                }
+                for (const row of result.data) {
+                    if (Number(row.studentGroupId) !== Number(studentGroupId)) continue;
+                    if (String(row.type || "").trim().toUpperCase() !== finalExamType) continue;
+                    if (row.scoreId > 0 && seen.has(row.scoreId)) continue;
+                    if (row.scoreId > 0) seen.add(row.scoreId);
+                    examRows.push(row);
+                }
+                start += result.data.length;
+            } while (start < total);
+
+            scoreMessage = `No state exam scores for this student in Term ${appliedFilters.termNo}.`;
+            scoreTable.clear().rows.add(examRows).draw();
+        } catch (error) {
+            if (scoreRequest !== request) return;
+            scoreMessage = "Could not load state exam scores. Select the student to retry.";
+            scoreTable.clear().draw();
+            ShowToastError(scoreMessage);
+        } finally {
+            if (scoreRequest === request) scoreRequest = null;
+        }
+    }
+
+    tblScore.on("click", ".js-edit", async function () {
+        if (scoreSaving || scoreRequest || selectedStudentGroupId === null) return;
+
+        const button = $(this);
+        const row = button.closest("tr");
+        const tableRow = scoreTable.row(row);
+        const score = tableRow.data();
+        if (!score || Number(score.studentGroupId) !== Number(selectedStudentGroupId) ||
+            String(score.type || "").trim().toUpperCase() !== finalExamType) return;
+
+        // Identify the saved score row by its SCORE_ID.
+        const id = Number(score.scoreId);
+        if (!Number.isInteger(id) || id <= 0) {
+            ShowToastError("This score has no valid ID. Select the student again.");
+            return;
         }
 
-        tblScore.on("click", "#btnEdit", function () {
-            // Find the clicked row
-            const $row = $(this).closest('tr'); 
-            $row.find('input[name="midterm"]').prop('readonly', false);
-            $row.find('input[name="final"]').prop('readonly', false);
+        const midtermInput = row.find('input[name="midterm"]');
+        const finalInput = row.find('input[name="final"]');
+        const inputs = midtermInput.add(finalInput);
+        if (button.hasClass("btn-edit-score")) {
+            // Use the stored values to avoid rounding an unchanged mark on save.
+            midtermInput.val(score.midTermScore ?? "");
+            finalInput.val(score.finalScore ?? "");
+            inputs.prop("readonly", false);
+            button.removeClass("btn-warning btn-edit-score").addClass("btn-success btn-save-score")
+                .attr({ title: "Save score", "aria-label": "Save score" })
+                .html('<i class="fas fa-check" aria-hidden="true"></i>');
+            midtermInput.trigger("focus");
+            return;
+        }
 
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnSave')
-                .removeClass('btn-warning')
-                .addClass('btn-success')
-                .html('<i class="fas fa-check"></i>');
-        });
+        const midterm = midtermInput[0].valueAsNumber;
+        const final = finalInput[0].valueAsNumber;
+        if (!Number.isFinite(midterm) || !Number.isFinite(final)) {
+            ShowToastError("Enter a valid midterm and final score.");
+            (Number.isFinite(midterm) ? finalInput : midtermInput).trigger("focus");
+            return;
+        }
 
-        tblScore.on("click", "#btnSave", function () {
-            // Find the clicked row
-            const $row = $(this).closest('tr');
-            // Enable the input fields in this row
-            $row.find('input[name="midterm"]').prop('readonly', true);
-            $row.find('input[name="final"]').prop('readonly', true);
+        const tables = $("#stateExamTables");
+        const filters = $('[data-target="#StateExamFilterModal"], #btnFilter').filter(":enabled");
+        scoreSaving = true;
+        tables.attr({ "aria-busy": "true", inert: "" });
+        filters.prop("disabled", true);
+        inputs.prop("readonly", true);
+        button.prop("disabled", true).attr("aria-busy", "true");
 
-            // Optionally change button to Save
-            $(this)
-                .attr('id', 'btnEdit')
-                .removeClass('btn-success')
-                .addClass('btn-warning')
-                .html('<i class="fa-solid fa-pen-to-square"></i>');
-        });
-    </script>
+        let response;
+        let saved = false;
+        try {
+            response = await $.ajax({
+                url: "/scores/update-score",
+                method: "PUT",
+                dataType: "json",
+                timeout: 30000,
+                data: { id, midterm, final }
+            });
+            saved = String(response?.status?.code) === "200";
+            if (!saved) {
+                ShowToastError(response?.status?.message || response?.message || "Could not save the score.");
+                return;
+            }
+        } catch (error) {
+            ShowToastError(error.responseJSON?.status?.message ||
+                error.responseJSON?.message || "Could not save the score. Please try again.");
+            return;
+        } finally {
+            scoreSaving = false;
+            tables.removeAttr("aria-busy inert");
+            filters.prop("disabled", false);
+            button.prop("disabled", false).removeAttr("aria-busy");
+            inputs.prop("readonly", saved);
+        }
+
+        // Redraw only the confirmed row. Keep the filter, page and other drafts.
+        if (tableRow.data() === score && Number(selectedStudentGroupId) === Number(score.studentGroupId)) {
+            tableRow.data({ ...score, midTermScore: midterm, finalScore: final }).draw(false);
+        }
+        ShowToastSuccess(response.status.message || "Score saved successfully.");
+    });
+</script>
 }
